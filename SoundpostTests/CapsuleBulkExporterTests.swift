@@ -160,3 +160,45 @@ struct CapsuleBulkExporterTests {
         #expect(fm.fileExists(atPath: root.path), "never the directory it was given")
     }
 }
+
+/// M24 S2: the export does its work off the main thread. It was a `@ModelActor`, and a
+/// model actor's methods run on the main thread here (M24 §2), so a whole-library export
+/// held the main thread until the zip was done and Settings froze for that long.
+@MainActor
+struct BulkExportRunsOffTheMainThreadTests {
+    @Test func theExportRunsOffTheMainThread() async throws {
+        let store = try TestSupport.isolatedStore()
+        let c = store.create()
+        try store.markRecording(c)
+        // Random bytes, so the zip cannot shrink the clip below its own size.
+        let clip = Data((0..<3000).map { _ in UInt8.random(in: 0...255) })
+        try store.markCaptured(c, audioFileName: "f.m4a", audioData: clip,
+                               durationSeconds: 6, waveformSamples: [0.3])
+        try store.save()
+        let exporter = CapsuleBulkExporter(modelContainer: store.context.container)
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "BulkExportThreadTest-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let workspace = try VideoExportWorkspace.makeUnique(
+            named: VideoExportWorkspace.dataExportContainerName, inTemporaryDirectory: root)
+
+        let seen = ExportThreads()
+        let url = try await CapsuleBulkExporter.$exportThreadForTesting.withValue({ seen.append($0) }) {
+            try await exporter.export(in: workspace, listening: false)
+        }
+
+        #expect(seen.all == [false], "the export's work ran on the main thread: \(seen.all)")
+        // And it was the whole export, not an early return: the zip holds the clip. An
+        // export of an empty library is a zip of `manifest.json` alone, far smaller.
+        let size = (try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        #expect(url.pathExtension == "zip" && size > clip.count, "zip of \(size) bytes")
+    }
+}
+
+/// What the export's thread probe reported, from whichever thread reported it.
+private final class ExportThreads: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Bool] = []
+    func append(_ value: Bool) { lock.withLock { values.append(value) } }
+    var all: [Bool] { lock.withLock { values } }
+}

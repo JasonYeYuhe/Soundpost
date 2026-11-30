@@ -59,6 +59,7 @@
    off the main thread; isolating `listen` to the caller makes it fail (M7, §5).
    `AudioMigrator.backfillAudio` and `CapsuleBulkExporter.export` do their work synchronously on their
    own model actors, so by the same probe it runs on the main thread. That predates M24; §6 lists it.
+   (The export moved off the main thread in S2, §5.)
 2. **Three observers read the notification before the hop** — `CloudSyncMonitor.start` (a new
    `nonisolated static func event(in:)` returns the error and whether it finished) and `AudioRecorder`'s
    interruption and route-change observers (they compute the existing pure `shouldFinalizeFor…` decision
@@ -177,6 +178,79 @@ nonisolated text helpers fine.
 - CI on `ddebef5` green (run 46380505344, Xcode 27.2): 786 tests against a floor of 786, no warnings,
   debug-only gate passed; the Deno and SQL delivery-server job passed too.
 
+### S2 — the data export off the main thread (2026-12-01)
+
+Jason (2026-12-01): 「修吧 先做导出」, the first candidate in §6.
+
+**Why.** `CapsuleBulkExporter` was a `@ModelActor`. By the probe in §2 a model actor's methods run on the
+main thread here, so "Export my data" read every clip, wrote it to a file, wrote the manifest and zipped
+the folder, all on the main thread. Settings could not respond until the zip was done.
+
+**Measured, before and after.** A temporary probe test (not committed) used an on-disk store of N clips
+of 480 KB each, which is one minute at 64 kbit/s. The clips are random bytes, so the zip cannot shrink
+them more than it shrinks a real `.m4a`. A main-actor ticker slept 5 ms at a time and recorded the
+longest gap between wake-ups while `export` ran. Simulator `iPhone 17 Pro` on the M1 Pro Mac:
+
+| clips | before: export | before: longest main-thread stall | after: export | after: longest stall |
+|---|---|---|---|---|
+| 50 | 0.57 s | 0.57 s | 0.63 s | 0.019 s |
+| 200 | 2.97 s | 2.40 s | 2.65 s | 0.048 s |
+
+The export takes as long as before; the main thread is no longer held while it runs. A phone's storage
+and CPU are slower than this Mac's, so the "before" stalls are lower bounds for a phone, not phone
+numbers.
+
+**What changed.**
+- `CapsuleBulkExporter` is a `Sendable` struct holding the `ModelContainer`. Its `init(modelContainer:)`
+  and `export(in:audioStore:listening:)` keep their signatures, so Settings and the tests call it as
+  before.
+- `export` is `@concurrent`. It calls a synchronous `build`, which makes the export's own
+  `ModelContext` and does everything with no suspension point. The context is created, used and dropped
+  on one thread, which is the confinement a `ModelContext` needs, kept without an actor. The per-clip
+  fresh contexts in `writeBundle` are unchanged and run on that same thread.
+- `@concurrent` is written out. A plain `nonisolated async` also runs off the main thread today, but
+  only while `NonisolatedNonsendingByDefault` is off (M10 below).
+- A DEBUG task-local seam, `exportThreadForTesting`, reports whether the export's work ran on the main
+  thread. It is compiled out of Release (the debug-only gate checks Release binaries).
+
+**Verification.** New test `BulkExportRunsOffTheMainThreadTests.theExportRunsOffTheMainThread`. It runs
+a real export from a `@MainActor` test and requires that the seam reported `[false]`, and that the zip
+is larger than the clip, which an export of an empty library could not be.
+
+| | mutation | result |
+|---|---|---|
+| M8 | back to `@ModelActor actor`, `export` actor-isolated, seam kept (the shape before S2) | red: the seam reports `[true]`. This re-measures §2's finding on this type. |
+| M9 | `export` isolated to its caller (`isolation: isolated (any Actor)? = #isolation`, no `@concurrent`) | red: `[true]` |
+| M10 (control) | only `@concurrent` removed | **passes**: a `nonisolated async` function on a non-actor type runs off the main thread while `NonisolatedNonsendingByDefault` is off. The test cannot catch this one today; the explicit `@concurrent` is what protects it. |
+
+The source was restored from a `cp` snapshot after each mutation and compared with `cmp`.
+
+**Witness.** Simulator `iPhone 17 Pro` (iOS 27.0), the S2 debug build installed over the existing
+data. Settings → Export my data → Export:
+- the share sheet opened with `Soundpost.zip`;
+- the zip held `manifest.json` (one capsule, every field) and the clip, which `afinfo` reads as a
+  4.57 s AAC file;
+- the zip is 1 KB because the simulator recording is near-silent, so it compresses to almost nothing.
+  The 37 KB in the dialog is the duration-based estimate;
+- closing the sheet emptied `tmp/SoundpostDataExports`;
+- the app stayed in the same process, with no crash report.
+
+**Review.** Gemini 4 Hydrogen (high) read the diff and the unchanged loop, and was asked six questions.
+It found no bug.
+- **Context confinement.** It confirmed the context confinement.
+- **Default arguments.** It found no isolation issue in the default arguments.
+- **Error handling and cleanup.** It confirmed these are unchanged.
+- **Thread use.** The export holds one cooperative-pool thread for its whole length. Accepted: the
+  Export button is disabled while one runs, so there is never more than one.
+- **The test's zip check.** It noted that "non-empty zip" would also pass on an empty export. The test
+  now requires a zip larger than the clip, from random bytes.
+
+**Standing bars at this commit.**
+- Local `xcodebuild clean test` in place, app uninstalled first: **787 tests in 106 suites**.
+- No warnings. i18n 100% across 363 strings. 93 sound labels.
+- Debug-only gate: a Release build, 10 entry points, none present.
+- `MIN_TESTS` 786 → 787.
+
 ## 6. Next, and what stays Jason's
 
 **Jason's:**
@@ -190,9 +264,7 @@ the project still reads 1.13.1 (26). Submitting it follows the M23 release path;
 word.
 
 **Candidates the agent can take without him** (found in S1, not done):
-- **`CapsuleBulkExporter.export` on the main thread.** It is a model actor doing synchronous zip work, so
-  by the §2 probe a whole-library export blocks the main thread while it runs. Not yet measured on a
-  real library. The fix has the same shape as `listen`: read rows on the actor, write files off it.
+- ~~`CapsuleBulkExporter.export` on the main thread~~: done in S2.
 - **`AudioMigrator.backfillAudio`**: same shape, but M9's migration is a no-op on current libraries.
 - **Backfill tests on a main-thread context from non-isolated tests** (`SoundprintTests`,
   `SoundprintRetryTests`): make those suites `@MainActor` so the context is used where it belongs.
