@@ -111,7 +111,7 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
     nonisolated static let capsulePushKey = "capsule_id"
 
     override init() {
-        scheduler = NotificationScheduler(center: UNUserNotificationCenter.current())
+        scheduler = NotificationScheduler(center: SystemNotificationCenter())
         super.init()
         center.delegate = self
     }

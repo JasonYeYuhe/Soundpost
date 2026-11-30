@@ -8,11 +8,15 @@ import SwiftData
 /// their oldest, most valuable capsules keep the generic resurface copy — while a
 /// brand-new user sees it work perfectly (Codex F5).
 ///
-/// Modelled on `AudioMigrator`: a `@ModelActor` with its own isolated background
-/// context, because `@Model` is not `Sendable` and a `Capsule` must never cross an
-/// actor boundary. Batched and resumable — it does a bounded amount of work per
-/// launch rather than trying to chew through a 500-capsule library at once, since
-/// classification is cheap per clip but not free in aggregate.
+/// Modelled on `AudioMigrator`: a `@ModelActor` with its own context, because `@Model`
+/// is not `Sendable` and a `Capsule` must never cross an actor boundary. **Its own
+/// context is not a background one:** on iOS 27 a model actor's work runs on the main
+/// thread wherever it was made (measured, M24). So only the capsule reads and writes
+/// happen on the actor; listening to a clip runs off it (`listen`).
+///
+/// Batched and resumable — it does a bounded amount of work per launch rather than
+/// trying to chew through a 500-capsule library at once, since classification is cheap
+/// per clip but not free in aggregate.
 ///
 /// **Idempotent by construction**, which is what the analysed-but-empty soundprint
 /// is for: `nil` means never analysed, `1/version1|` means analysed with nothing
@@ -21,8 +25,7 @@ import SwiftData
 @ModelActor
 actor SoundprintBackfill {
 
-    /// Classify up to `limit` un-analysed capsules on this actor's own background
-    /// context.
+    /// Classify up to `limit` un-analysed capsules on this actor's own context.
     @discardableResult
     func backfill(
         limit: Int = 20,
@@ -104,23 +107,32 @@ actor SoundprintBackfill {
         return total
     }
 
-    /// The backfill core, deliberately **`nonisolated`** so it can be unit-tested
-    /// against any `ModelContext` without crossing an actor boundary — the same
-    /// arrangement `AudioMigrator` uses, and for the same reason: the suite shares one
-    /// in-memory container, and asserting across two contexts turns a behaviour test
-    /// into a SwiftData-propagation test.
+    /// The backfill core, a **static** function so it can be unit-tested against any
+    /// `ModelContext` — the same arrangement `AudioMigrator` uses, and for the same
+    /// reason: the suite shares one in-memory container, and asserting across two
+    /// contexts turns a behaviour test into a SwiftData-propagation test.
+    ///
+    /// **It runs on its caller's actor** (`isolation`, M24). It used to be
+    /// `nonisolated`, and a `nonisolated` async function runs on the global executor:
+    /// the context, and every `Capsule` it fetched, were used off the actor they belong
+    /// to — this actor's own context from `drain`, the main context from a test. A
+    /// `ModelContext` and its models are not `Sendable`; the Swift 6 language mode
+    /// rejects exactly that hand-off. Isolated to the caller, nothing crosses — and the
+    /// expensive part, reading and classifying each clip, still leaves the caller's
+    /// actor in `listen`, carrying only values.
     ///
     /// Returns how many capsules were written, so a caller (or a test) can tell
     /// progress from a no-op.
     @discardableResult
-    nonisolated static func backfill(
+    static func backfill(
         in modelContext: ModelContext,
         limit: Int = 20,
         audioStore: AudioStore = AudioStore(),
         classifier: some SoundClassifying = SoundAnalysisClassifier(),
         isEnabled: Bool = SoundAnalysisPreferences.isEnabled,
         consentStillGranted: @Sendable () -> Bool = { SoundAnalysisPreferences.isEnabled },
-        ledger: SoundprintRetryLedger = SoundprintRetryLedger()
+        ledger: SoundprintRetryLedger = SoundprintRetryLedger(),
+        isolation: isolated (any Actor)? = #isolation
     ) async -> Int {
         await batch(in: modelContext, limit: limit, excluding: ledger.capped,
                     audioStore: audioStore, classifier: classifier, isEnabled: isEnabled,
@@ -139,8 +151,9 @@ actor SoundprintBackfill {
         var deviceTrouble = false
     }
 
-    /// One batch of the backfill, leaving out `excluded` capsules.
-    nonisolated static func batch(
+    /// One batch of the backfill, leaving out `excluded` capsules. Runs on its
+    /// caller's actor, like `backfill(in:)`.
+    static func batch(
         in modelContext: ModelContext,
         limit: Int,
         excluding excluded: Set<UUID>,
@@ -149,7 +162,8 @@ actor SoundprintBackfill {
         isEnabled: Bool,
         consentStillGranted: @Sendable () -> Bool = { SoundAnalysisPreferences.isEnabled },
         ledger: SoundprintRetryLedger,
-        scratchDirectory: URL = FileManager.default.temporaryDirectory
+        scratchDirectory: URL = FileManager.default.temporaryDirectory,
+        isolation: isolated (any Actor)? = #isolation
     ) async -> BatchResult {
         // Consent is checked here too, not only at capture: a user who turned
         // listening off must not have their back catalogue quietly analysed instead.
@@ -191,8 +205,9 @@ actor SoundprintBackfill {
                 return BatchResult()
             }
             let outcome: SoundprintOutcome
-            switch await Self.analyse(capsule, audioStore: audioStore, classifier: classifier,
-                                      isEnabled: isEnabled, scratchDirectory: scratchDirectory) {
+            let source = Self.clipSource(of: capsule, audioStore: audioStore)
+            switch await Self.listen(to: source, duration: capsule.durationSeconds, classifier: classifier,
+                                     isEnabled: isEnabled, scratchDirectory: scratchDirectory) {
             case .heard(let heard):
                 outcome = heard
             case .unreadable:
@@ -239,7 +254,7 @@ actor SoundprintBackfill {
     }
 
     /// What reading one capsule's clip came to.
-    private enum Listening {
+    private enum Listening: Sendable {
         case heard(SoundprintOutcome)
         /// This clip cannot be read on this device: no audio here, or audio that does
         /// not decode. About the clip — counted.
@@ -249,32 +264,59 @@ actor SoundprintBackfill {
         case couldNotStage
     }
 
-    /// Read one capsule's clip and classify it.
-    private nonisolated static func analyse(
-        _ capsule: Capsule,
-        audioStore: AudioStore,
+    /// Where one capsule's clip can be read from, taken on the caller's actor because
+    /// it reads the capsule. A value, so it can leave the actor for the listening.
+    private enum ClipSource: Sendable {
+        case file(URL)
+        case blob(Data)
+        case none
+    }
+
+    /// Reuse the on-disk clip when there is one; otherwise the blob held in the store.
+    private static func clipSource(of capsule: Capsule, audioStore: AudioStore) -> ClipSource {
+        if let name = capsule.audioFileName, audioStore.fileExists(name) {
+            return .file(audioStore.url(for: name))
+        }
+        if let data = capsule.audioData { return .blob(data) }
+        return .none   // no audio on this device at all
+    }
+
+    /// Stage, decode and classify one clip — **off the caller's actor, on purpose**
+    /// (`@concurrent`, M24). This actor is a `@ModelActor`, and on iOS 27 a model
+    /// actor's work runs on the main thread wherever it was made (measured: M24 §2).
+    /// Before M24 this ran on the global executor only because the whole batch did,
+    /// context and capsules included; now the capsule stays on the actor and only
+    /// values come here, so the file I/O and decoding still stay off the main thread.
+    @concurrent
+    private static func listen(
+        to source: ClipSource,
+        duration: TimeInterval,
         classifier: some SoundClassifying,
         isEnabled: Bool,
         scratchDirectory: URL
     ) async -> Listening {
-        // Reuse the on-disk clip when there is one; otherwise spill the blob to a
-        // temp file, because the analyzer is file-driven. One capsule at a time, so
-        // peak memory stays one clip regardless of library size (the M9 rule).
+        #if DEBUG
+        listeningThreadForTesting?(pthread_main_np() != 0)
+        #endif
+        // The analyzer is file-driven, so a blob is spilled to a temp file. One capsule
+        // at a time, so peak memory stays one clip regardless of library size (the M9
+        // rule).
         let scratch = scratchDirectory
             .appending(path: "soundprint-\(UUID().uuidString).m4a", directoryHint: .notDirectory)
         let url: URL
         var isScratch = false
-        if let name = capsule.audioFileName, audioStore.fileExists(name) {
-            url = audioStore.url(for: name)
-        } else if let data = capsule.audioData {
+        switch source {
+        case .file(let fileURL):
+            url = fileURL
+        case .blob(let data):
             // A clip held in the store that cannot be written out says nothing about
             // the clip — the disk is full, or tmp is unwritable — and every other clip
             // would fail the same way.
             guard (try? data.write(to: scratch, options: .atomic)) != nil else { return .couldNotStage }
             url = scratch
             isScratch = true
-        } else {
-            return .unreadable   // no audio on this device at all
+        case .none:
+            return .unreadable
         }
         defer { if isScratch { try? FileManager.default.removeItem(at: scratch) } }
 
@@ -289,10 +331,18 @@ actor SoundprintBackfill {
         // then the service silently re-read it and skipped everything.
         return .heard(await SoundprintService.soundprint(
             forClipAt: url,
-            duration: capsule.durationSeconds,
+            duration: duration,
             peak: extraction.absolutePeak,
             classifier: classifier,
             isEnabled: isEnabled
         ))
     }
 }
+
+#if DEBUG
+extension SoundprintBackfill {
+    /// Test seam (M24): told, each time a clip is listened to, whether that happened on
+    /// the main thread. A task-local, so a test sees only its own backfill.
+    @TaskLocal static var listeningThreadForTesting: (@Sendable (Bool) -> Void)?
+}
+#endif

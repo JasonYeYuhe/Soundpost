@@ -1574,3 +1574,49 @@ struct MeasuredVocabularyTests {
         }
     }
 }
+
+/// M24 — listening to a clip stays off the main thread.
+///
+/// `SoundprintBackfill` is a `@ModelActor`, and on iOS 27 a model actor's work runs on
+/// the main thread wherever it was made (measured in M24 with a probe: made on the main
+/// actor or in a detached task, its methods ran on the main thread; a plain actor's did
+/// not). The capsule reads and the save belong to that context and stay on it; staging,
+/// decoding and classifying a clip must not. Called here with the main actor as the
+/// caller, which is where `drain` effectively runs.
+@MainActor
+struct BackfillListensOffTheMainThreadTests {
+
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [Bool] = []
+        func append(_ value: Bool) { lock.lock(); values.append(value); lock.unlock() }
+        var all: [Bool] { lock.lock(); defer { lock.unlock() }; return values }
+    }
+
+    @Test func listeningToAClipRunsOffTheMainThread() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "BackfillThread-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let audioStore = AudioStore(directory: directory)
+        let name = try TestSupport.writeSineClip(into: audioStore, seconds: 2.0)
+        let data = try Data(contentsOf: audioStore.url(for: name))
+        let store = try TestSupport.isolatedStore()
+        let capsule = store.create()
+        try store.markRecording(capsule)
+        try store.markCaptured(capsule, audioFileName: "clip.m4a", audioData: data,
+                               durationSeconds: 6, waveformSamples: [0.5])
+        try store.save()
+        let seen = Seen()
+        let stub = StubClassifier(identifier: "version1",
+                                  labels: [Soundprint.Label(identifier: "rain", confidence: 0.9)])
+
+        let written = await SoundprintBackfill.$listeningThreadForTesting.withValue({ seen.append($0) }) {
+            await SoundprintBackfill.backfill(in: store.context, limit: 10, classifier: stub,
+                                              isEnabled: true, isolation: MainActor.shared)
+        }
+
+        #expect(seen.all == [false], "listened \(seen.all.count) time(s); on the main thread: \(seen.all)")
+        #expect(written == 1)
+        #expect(Soundprint(stored: capsule.soundprintRaw)?.contains("rain") == true)
+    }
+}

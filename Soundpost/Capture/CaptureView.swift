@@ -356,7 +356,7 @@ struct CaptureView: View {
     /// Only when the character either side of the join belongs to a script that
     /// writes with spaces. Two CJK runs join directly; "朝の音" + "雨" is "朝の音雨",
     /// not "朝の音 雨".
-    static func needsSpaceBetween(_ left: String, _ right: String) -> Bool {
+    nonisolated static func needsSpaceBetween(_ left: String, _ right: String) -> Bool {
         guard let last = left.unicodeScalars.last,
               let first = right.unicodeScalars.first else { return false }
         return !isCJK(last) || !isCJK(first)
@@ -364,7 +364,7 @@ struct CaptureView: View {
 
     /// The wider set, including CJK punctuation: "朝の音、" ends in a character that is
     /// not an ideograph but certainly does not want an ASCII space after it.
-    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+    private nonisolated static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
         ScriptHeuristics.isCJKOrCJKPunctuation(scalar)
     }
 

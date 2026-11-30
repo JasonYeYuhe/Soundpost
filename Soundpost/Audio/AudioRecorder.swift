@@ -254,7 +254,9 @@ final class AudioRecorder: NSObject {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            Task { @MainActor in self?.handleInterruption(note) }
+            // Decide here, before the hop: a `Notification` is not `Sendable`.
+            let began = AudioRecorder.shouldFinalizeForInterruption(note)
+            Task { @MainActor in self?.handleInterruption(began: began) }
         }
         observerTokens.append(token)
     }
@@ -265,7 +267,8 @@ final class AudioRecorder: NSObject {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            Task { @MainActor in self?.handleRouteChange(note) }
+            let inputLost = AudioRecorder.shouldFinalizeForRouteChange(note)
+            Task { @MainActor in self?.handleRouteChange(inputLost: inputLost) }
         }
         observerTokens.append(token)
     }
@@ -287,14 +290,14 @@ final class AudioRecorder: NSObject {
         return reason == .oldDeviceUnavailable
     }
 
-    private func handleInterruption(_ note: Notification) {
-        guard state == .recording, Self.shouldFinalizeForInterruption(note) else { return }
+    private func handleInterruption(began: Bool) {
+        guard state == .recording, began else { return }
         // Finalize rather than risk a corrupt/half clip (no background recording).
         finishAutomatically()
     }
 
-    private func handleRouteChange(_ note: Notification) {
-        guard state == .recording, Self.shouldFinalizeForRouteChange(note) else { return }
+    private func handleRouteChange(inputLost: Bool) {
+        guard state == .recording, inputLost else { return }
         // The input device (e.g. a Bluetooth or wired mic) went away mid-record —
         // finalize the clip cleanly instead of leaving it half-open (PROJECT.md §1e.4).
         finishAutomatically()

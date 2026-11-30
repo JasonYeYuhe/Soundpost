@@ -3,19 +3,39 @@ import UserNotifications
 
 /// The slice of `UNUserNotificationCenter` the scheduler needs, abstracted so it
 /// can be unit-tested without touching the real system center.
-protocol UserNotificationScheduling {
+///
+/// `Sendable` (M24): `reconcile` is a `nonisolated` async method, so it runs off the
+/// main actor and the center goes with it. Every test double already said so.
+protocol UserNotificationScheduling: Sendable {
     func pendingRequestIdentifiers() async -> [String]
     func removePendingRequests(withIdentifiers ids: [String])
     func add(_ request: UNNotificationRequest) async throws
 }
 
-extension UNUserNotificationCenter: UserNotificationScheduling {
+/// The system center, as the scheduler uses it.
+///
+/// `@unchecked Sendable` because `UNUserNotificationCenter`'s header does not say
+/// `Sendable`. The scheduler has called the shared center off the main thread since
+/// M20 (`reconcile` has always run on the global executor), so this states what was
+/// already relied on — in one wrapper, rather than by conforming Apple's class
+/// retroactively.
+struct SystemNotificationCenter: UserNotificationScheduling, @unchecked Sendable {
+    private let center: UNUserNotificationCenter
+
+    init(_ center: UNUserNotificationCenter = .current()) {
+        self.center = center
+    }
+
     func pendingRequestIdentifiers() async -> [String] {
-        await pendingNotificationRequests().map(\.identifier)
+        await center.pendingNotificationRequests().map(\.identifier)
     }
 
     func removePendingRequests(withIdentifiers ids: [String]) {
-        removePendingNotificationRequests(withIdentifiers: ids)
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        try await center.add(request)
     }
 }
 
@@ -116,7 +136,7 @@ struct NotificationScheduler {
         plan: [PlannedNotification],
         contentVersion: String = "",
         generation: Int? = nil,
-        content: (PlannedNotification) -> (title: String, body: String)
+        content: @Sendable (PlannedNotification) -> (title: String, body: String)
     ) async {
         // Render every planned body FIRST and fold it into that request's identity.
         //

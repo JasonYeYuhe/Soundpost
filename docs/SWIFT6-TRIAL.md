@@ -35,3 +35,12 @@ No structural rework needed — the few gaps are the ones predicted in the dev p
 in S8 (the AudioRecorder observer tokens, the StoreService listener) are already
 the Swift-6-blessed escape hatch for deinit cleanup. Flipping to Swift 6 is a
 follow-on of ~7 localized edits, not a milestone — deferred per the plan.
+
+## Flipped (M24, 2026-11-30)
+
+Re-measured on 2.6× the code: 32 diagnostics under `complete` in Swift 5 mode (12 app, 20 tests,
+0 widget), and 5 errors in Swift 6 mode once the `KeyPath` ones disappeared there. Four source changes and
+`SWIFT_VERSION = 6.0` in every configuration. The part this trial could not see is the runtime: Swift 6
+also traps when a main-actor closure is called off the main thread, with no diagnostic. One such site was
+found and witnessed (a DEBUG-only Photos change block). How the whole binary was swept for others is in
+`docs/M24-DEVPLAN.md` §3.

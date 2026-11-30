@@ -110,14 +110,18 @@ final class CloudSyncMonitor {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            MainActor.assumeIsolated { self?.handle(note) }
+            // Read the event here, before the isolation assertion: a `Notification` is
+            // not `Sendable`, and only the error and whether it finished are needed.
+            guard let event = Self.event(in: note) else { return }
+            MainActor.assumeIsolated { self?.apply(error: event.error, finished: event.finished) }
         }
     }
 
-    func handle(_ note: Notification) {
+    /// The two facts a sync event carries for `apply`, or nil if the note has no event.
+    nonisolated static func event(in note: Notification) -> (error: Error?, finished: Bool)? {
         guard let event = note.userInfo?[NSPersistentCloudKitContainer.eventNotificationUserInfoKey]
-                as? NSPersistentCloudKitContainer.Event else { return }
-        apply(error: event.error, finished: event.endDate != nil)
+                as? NSPersistentCloudKitContainer.Event else { return nil }
+        return (event.error, event.endDate != nil)
     }
 
     /// Fold one sync event into the calm state. Pure + synchronous so the mapping

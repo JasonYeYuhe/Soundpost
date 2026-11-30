@@ -199,7 +199,12 @@ struct VideoSelfTestView: View {
         }
         do {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                PHPhotoLibrary.shared().performChanges {
+                // `@Sendable`: Photos runs the change block on its own queue. Without it
+                // the block inherits this view's main-actor isolation, and under the
+                // Swift 6 language mode the runtime traps on entry — witnessed on the
+                // simulator (M24 S1), `_dispatch_assert_queue_fail` on
+                // `com.apple.PHPhotoLibrary.transaction.high`.
+                PHPhotoLibrary.shared().performChanges { @Sendable in
                     _ = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: videoURL)
                 } completionHandler: { success, error in
                     if success {

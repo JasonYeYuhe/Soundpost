@@ -1,0 +1,201 @@
+# M24 — Swift 6 language mode
+
+> Status: **S1 built** (2026-11-30). Written alongside the work, not before it: M23 had closed
+> (`docs/M23-DEVPLAN.md` §13, "M23 closes") with every remaining item waiting on Jason, and Jason said
+> 「跳过我的事情 你直接继续」 — skip what waits on him and carry on. Of M23 §11's list, the one item the
+> agent could do alone was "the Swift 6 strict-concurrency re-measure and flip". Nothing here ships until
+> a version is built, submitted and released, and the release is Jason's word.
+
+---
+
+## 0. Why this, and why now
+
+- **Nothing else in §11 can move without Jason.** The "Coming up" widget needs him to register the App
+  Group and choose seals/echoes and Home/Lock Screen; the stale-cancel family, B1 and the daily count wait
+  on S0 (his phone); `sealedAt` needs a Console deploy on his go; the preview video is his recording.
+- **Nothing in the field needs fixing.** Sentry, last 14 days (read-only, 2026-11-30): three unresolved
+  issues, none a crash (M23 §13, "M23 closes").
+- **The last two bugs were concurrency bugs.** 1.13.1's take loss was a lifecycle race (a `Task` hop that
+  could land after suspension); `b30f8ff`'s session leak was an unbalanced exit. The Swift 6 language mode
+  turns one class of these — shared mutable state crossing isolation — into compile errors.
+- `docs/SWIFT6-TRIAL.md` (M12) measured 7 diagnostics on 55 files / 6.4k lines and called the flip "a
+  follow-on of ~7 localized edits". The code is now ~2.6× that, plus a widget extension.
+
+## 1. Measure (2026-11-30, `5764af1`, Xcode 27.2 toolchain)
+
+- **`SWIFT_STRICT_CONCURRENCY=complete`, Swift 5 mode** (`build-for-testing`, generic simulator): **32**
+  diagnostics in our sources — **12** in the app, **20** in tests, **0** in the widget. Five kinds:
+  `Notification` sent into a main-actor hop (3), `KeyPath<Model, Date>` not `Sendable` in a
+  `SortDescriptor` (7), the notification scheduler and its content closure sent off the main actor (2 + 6
+  in tests), the backfill's `ModelContext` sent off its actor (2 + 9 in tests).
+- **`SWIFT_VERSION=6`** reports fewer, in batches (a file with an error stops the rest of its frontend
+  job): 2, then 1, then 2, then **0** across app, widget and tests. The seven `KeyPath` warnings do not
+  exist in Swift 6 mode: key-path literals are inferred `Sendable` there (SE-0418), which is the
+  "toolchain nuance" the M12 trial predicted.
+
+## 2. What changed (S1)
+
+1. **`SoundprintBackfill` runs on its caller's actor** (`Soundpost/Services/SoundprintBackfill.swift`).
+   `backfill(in:)`, `batch(in:)` and `analyse(_:)` were `nonisolated static … async`, and a `nonisolated`
+   async function runs on the global executor. So the `ModelContext` — this `@ModelActor`'s own, from
+   `drain` — and every `Capsule` it fetched were used off the actor they belong to. How much that mattered
+   in the shipped build is limited: each `drain` (`LaunchSequence`, and Settings when listening is turned
+   on) makes its own actor and context, so nothing else touched that context at the same time. What was
+   wrong is that a `ModelContext` was used away from the executor it was made for, which SwiftData does
+   not promise to support, and the compiler could not say so until now. `backfill(in:)` and `batch(in:)`
+   now take `isolation: isolated (any Actor)? = #isolation`, so the fetch, the capsule reads and the save
+   run on the actor that owns the context.
+
+   **The first version of this fix was a regression, caught before commit.** It also isolated the per-clip
+   work (`analyse`) to the caller. A probe test then showed where that is: **a `@ModelActor` here runs on
+   the main thread** — made on the main actor or in `Task.detached`, its methods reported
+   `pthread_main_np() != 0`; a plain actor's did not; a `nonisolated async` function did not. So the old
+   code's illegal hop was also what kept staging, decoding (`WaveformExtractor`) and classifying each clip
+   off the main thread, and isolating it would have run them there, in bursts of up to 20 clips at launch.
+   The shipped shape splits the work: `clipSource(of:)` reads the capsule on the actor into a `Sendable`
+   value (a file URL or the stored blob), and `@concurrent listen(to:…)` does the file write, decoding and
+   classification off it. A new test, `BackfillListensOffTheMainThreadTests`, calls the backfill with the
+   main actor as the caller and asserts, through a DEBUG task-local seam, that the one clip was listened to
+   off the main thread; isolating `listen` to the caller makes it fail (M7, §5).
+   `AudioMigrator.backfillAudio` and `CapsuleBulkExporter.export` do their work synchronously on their
+   own model actors, so by the same probe it runs on the main thread. That predates M24; §6 lists it.
+2. **Three observers read the notification before the hop** — `CloudSyncMonitor.start` (a new
+   `nonisolated static func event(in:)` returns the error and whether it finished) and `AudioRecorder`'s
+   interruption and route-change observers (they compute the existing pure `shouldFinalizeFor…` decision
+   and hop with a `Bool`). A `Notification` is not `Sendable`; behaviour is unchanged.
+3. **The notification scheduler is `Sendable`** (`Soundpost/Services/NotificationScheduler.swift`).
+   `UserNotificationScheduling` refines `Sendable` (every test double already said `@unchecked
+   Sendable`); `reconcile`'s `content` closure is `@Sendable` (it captures a dictionary of value types and
+   a `Bool`). `UNUserNotificationCenter`'s header does not say `Sendable`, so the system center is
+   wrapped once in `SystemNotificationCenter: @unchecked Sendable` rather than conformed retroactively. The
+   scheduler has called the shared center off the main thread since M20, so the wrapper states what was
+   already relied on.
+4. **The DEBUG video self-test's Photos change block is `@Sendable`** (`Soundpost/VideoSelfTest.swift`) —
+   §3: it trapped at runtime under Swift 6, and no compiler diagnostic said so.
+5. **`SWIFT_VERSION = 6.0`** in all eight build configurations (project, app, widget, tests).
+
+## 3. The hazard the compiler does not report
+
+The Swift 6 language mode adds **runtime** isolation checks (SE-0423). A closure written in a main-actor
+context and handed to an Objective-C API whose block parameter is not `Sendable` inherits main-actor
+isolation; if the framework calls it on another queue, the process traps (`_dispatch_assert_queue_fail`).
+The build is clean either way, so a clean Swift 6 build proves nothing about this.
+
+**Two cases, witnessed on the simulator before anything was changed:**
+
+- `SoundpostAppDelegate`'s launch-time `getNotificationSettings { … }` looked like the classic case. It
+  does **not** trap: the Swift 6 build launched and kept running. The completion handler of an Objective-C
+  method that also imports as `async` is implicitly `@Sendable`, so the closure is not main-actor isolated.
+- `PHPhotoLibrary.performChanges { … }` in the DEBUG self-test **does** trap: its change block is a plain
+  `dispatch_block_t`, not a completion handler. Swift 6 build, `-runVideoSelfTest`, "Test 'Save Video' to
+  Photos": `EXC_BREAKPOINT` on `com.apple.PHPhotoLibrary.transaction.high`, top frames
+  `_dispatch_assert_queue_fail` ← `_swift_task_checkIsolatedSwift` ← `closure #1 in closure #2 in
+  VideoSelfTestView.runPhotosCheck()`. With the block `@Sendable`: "photos ✓ saved", no report.
+
+**The sweep.** Grepping for API names finds only what one thinks of, so the compiled Swift 6 debug build
+was scanned instead. `otool -Iv` gives the stub addresses of `_checkExpectedExecutor` and
+`swift_task_isCurrentExecutor`; `objdump -d` lists every function that calls either; `swift-demangle`
+names them. **559** functions in the app's debug dylib, **6** in the widget's. Grouped by enclosing
+function and read one by one:
+
+- SwiftUI view closures (`body` and friends, `@State` initial values, previews): called by SwiftUI on the
+  main thread.
+- `@objc` thunks of the app and scene delegates and of `NSObject` inits: called by UIKit on the main
+  thread.
+- Observers registered with `queue: .main` that use `MainActor.assumeIsolated` (`AudioRecorder`,
+  `CloudSyncMonitor`, `DeliveryAccountObserver`, `RemoteChangeReconciler`): delivered on the main queue.
+- Synchronous standard-library closures (`filter`, `map`, `#Predicate`) and `withCheckedContinuation`
+  bodies: run inline on the caller's thread.
+- `MainActor.run` bodies in the notification delegate and capture classification: run on the main actor.
+- The generic main-actor block thunk (`$sIeg_Ieg_TRScMTU`) is the shape of the Photos trap; its other
+  partial applications sit beside SwiftUI view code.
+- Widget: the six are the closures that build its SwiftUI views (`LauncherWidget`, `LauncherView`,
+  `NewCapsuleControl`).
+- Framework callbacks that the SDK marks `NS_SWIFT_SENDABLE` carry no check at all: both `Timer` blocks,
+  `AVAssetWriter.finishWriting`, and the location, player and recorder delegates, which are `nonisolated`.
+
+Only the Photos change block could be called off the main thread.
+
+## 4. Witness (simulator `iPhone 17 Pro`, iOS 27.0, Swift 6 debug build, app freshly installed)
+
+Same process from launch to end, no crash report for the app or the widget extension afterwards:
+onboarding; location prompt → Allow While Using App; notification prompt → Allow; capture → record →
+**Home mid-take** → back: review with the take kept (0:09, the 1.13.1 path); play to the end (player
+delegate); "Tag where I am" (no simulated location: the failure path); save (store, classification,
+notification reconcile through `SystemNotificationCenter`); open the capsule; Settings → toggle "Show your
+words on the lock screen" (a second reconcile with new content); Home → add the "New capsule" widget from
+the gallery (rendered by the Swift 6 extension) → tap it → capture opens.
+
+**Not covered:** iOS 18.5 (disk is under 30 GB, so `Soundpost-iOS18` was not booted); a physical device;
+CloudKit sync with a signed-in account; a real push; the Control Center control; Lock Screen widgets.
+
+## 5. Build record
+
+### S1 — Swift 6 language mode (2026-11-30)
+
+**Verification.**
+- Each source fix in §2 (1–3) is held by the compiler: before it, the Swift 6 build failed on exactly
+  those lines (§1); revert one and it fails again.
+- §2.4 is held by the simulator witness in §3. It is a DEBUG-only screen, with no unit test.
+- The backfill split has a new test, `BackfillListensOffTheMainThreadTests`, and its mutation:
+
+| | mutation | result |
+|---|---|---|
+| M7 | `listen` isolated to the caller (`isolation: isolated (any Actor)? = #isolation`, no `@concurrent`) — the first version of §2.1 | the new test fails: `seen.all == [false]` |
+
+  The source was restored from a `cp` snapshot and compared afterwards.
+- The full witness in §4 ran on the first version of §2.1. After the split, the final build was installed
+  fresh on the simulator and driven through:
+  - record → save;
+  - Settings → "Listen to my recordings" off and on again, which runs `drain` over the library.
+  It ran in one process with no crash report.
+
+**Review.** Gemini 4 Hydrogen (high) read the final diff and was asked six questions. It found no bug.
+Its points:
+- reading `capsule.audioData` now happens on the actor, which is the main thread. That is accepted: it is
+  about 0.5 MB for a one-minute clip, and it is the only part of a clip's work left there. With listening
+  off, `batch` returns before it fetches anything.
+- tests that call the backfill from a non-isolated function use a main-thread context off the main
+  thread. That is unchanged from before M24 (§6).
+- reentrancy: not a concern. Each `drain` makes its own actor (`LaunchSequence`, Settings).
+- the observers reduce a `Notification` to a `Bool`: the handlers only ever used that `Bool`.
+
+It judged the `SystemNotificationCenter` wrapper, the `@concurrent` hop, the Photos block and the
+nonisolated text helpers fine.
+
+**Two things the first clean run caught**, both fixed before commit:
+- `WidgetExtensionTests` pinned the extension's `SWIFT_VERSION` to `5.0`; it now pins `6.0`.
+- `#expect` expansions in `SoundprintTests` called `CaptureView.needsSpaceBetween`, which is main-actor
+  isolated because `CaptureView` is a `View`, from a non-isolated test. That raised four
+  macro-expansion warnings. The two pure helpers are now `nonisolated`.
+
+**Standing bars at this commit.**
+- Local `xcodebuild clean test` in place, Swift 6, app uninstalled first: **786 tests in 105 suites**.
+- No warnings. i18n 100% across 363 strings. 93 sound labels.
+- Debug-only gate: a Release build, 10 entry points, none present.
+- `MIN_TESTS` 785 → 786.
+
+## 6. Next, and what stays Jason's
+
+**Jason's:**
+- the 1.13.1 release;
+- S0 and everything behind it (`docs/M23-DEVPLAN.md` §11);
+- the widget's App Group and its choices;
+- H3.
+
+**A version carrying S1 and `b30f8ff`** can only be created once 1.13.1 is released, because App Store
+Connect allows one version in flight. Submitting it follows the M23 release path; releasing it is his
+word.
+
+**Candidates the agent can take without him** (found in S1, not done):
+- **`CapsuleBulkExporter.export` on the main thread.** It is a model actor doing synchronous zip work, so
+  by the §2 probe a whole-library export blocks the main thread while it runs. Not yet measured on a
+  real library. The fix has the same shape as `listen`: read rows on the actor, write files off it.
+- **`AudioMigrator.backfillAudio`**: same shape, but M9's migration is a no-op on current libraries.
+- **Backfill tests on a main-thread context from non-isolated tests** (`SoundprintTests`,
+  `SoundprintRetryTests`): make those suites `@MainActor` so the context is used where it belongs.
+- **An isolation-trap gate.** Scan the debug build for functions that call `_checkExpectedExecutor` /
+  `swift_task_isCurrentExecutor`, and fail on any entry not on a reviewed allowlist. This is §3's sweep
+  as a script, so the next Photos-style block is found by CI instead of by a crash.
+- Sentry app-hang V2 (`enableAppHangTrackingV2`, available in sentry-cocoa 8.58.3): reports fully- and
+  partially-blocking hangs separately. Low priority while the only hang ever reported was system-only.

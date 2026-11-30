@@ -254,7 +254,8 @@ struct WidgetExtensionTests {
             #expect(s["SKIP_INSTALL"] as? String == "YES", "the archive would not be an app archive")
             #expect(s["PRODUCT_BUNDLE_IDENTIFIER"] as? String == "com.soundpost.Soundpost.Widgets")
             #expect(s["INFOPLIST_FILE"] as? String == "SoundpostWidget-Info.plist")
-            #expect(s["SWIFT_VERSION"] as? String == "5.0")
+            // The app's language mode, which is Swift 6 since M24 S1.
+            #expect(s["SWIFT_VERSION"] as? String == "6.0")
             for key in s.keys where key.hasPrefix("SWIFT_DEFAULT_ACTOR_ISOLATION") || key.hasPrefix("SWIFT_APPROACHABLE") {
                 Issue.record("a template concurrency setting: \(key)")
             }
