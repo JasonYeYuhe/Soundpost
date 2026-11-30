@@ -174,17 +174,19 @@ nonisolated text helpers fine.
 - No warnings. i18n 100% across 363 strings. 93 sound labels.
 - Debug-only gate: a Release build, 10 entry points, none present.
 - `MIN_TESTS` 785 → 786.
+- CI on `ddebef5` green (run 46380505344, Xcode 27.2): 786 tests against a floor of 786, no warnings,
+  debug-only gate passed; the Deno and SQL delivery-server job passed too.
 
 ## 6. Next, and what stays Jason's
 
 **Jason's:**
-- the 1.13.1 release;
 - S0 and everything behind it (`docs/M23-DEVPLAN.md` §11);
 - the widget's App Group and its choices;
 - H3.
 
-**A version carrying S1 and `b30f8ff`** can only be created once 1.13.1 is released, because App Store
-Connect allows one version in flight. Submitting it follows the M23 release path; releasing it is his
+**A version carrying S1 and `b30f8ff`.** 1.13.1 was released on 2026-12-01 (`docs/M23-DEVPLAN.md`
+§13), so nothing is in flight and the next version can be created. It needs a version bump first, since
+the project still reads 1.13.1 (26). Submitting it follows the M23 release path; releasing it is his
 word.
 
 **Candidates the agent can take without him** (found in S1, not done):

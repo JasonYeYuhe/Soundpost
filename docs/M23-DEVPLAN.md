@@ -2201,3 +2201,10 @@ moves on to M24.
   command), D11 / B2 and §11's S0-gated items;
 - H3, the missing 1.12.0 app bundle;
 - §11's widget: registering the App Group and the seals/echoes and Lock Screen choices.
+
+### 1.13.1 (26) released (2026-12-01)
+
+Jason (2026-12-01): 「发布」. Before acting, `asc.py status` read v1.13.1 `PENDING_DEVELOPER_RELEASE`,
+`MANUAL`, build 26, matching the project's `MARKETING_VERSION` 1.13.1. `asc.py release` ran at
+2026-11-30 15:53:40 UTC (00:53 JST). Read back: v1.13.1 **`READY_FOR_SALE`**. That takes the 1.13.1
+release off "Still Jason's" above; the other items there stay open.
