@@ -2172,3 +2172,32 @@ The next version carries it.
 - Local `xcodebuild clean test` in place, with the app uninstalled first: **785 tests in 104 suites**.
 - No warnings. i18n 100% across 363 strings. 93 sound labels.
 - `MIN_TESTS` 782 → 785.
+
+**CI** `b30f8ff` ([run 46118635563](https://github.com/JasonYeYuhe/Soundpost/actions/runs/46118635563)):
+green on both jobs — 785 tests in 104 suites (floor 785), no annotations.
+
+Jason (2026-11-28): 「跟下个版本一起发吧」 — 1.13.1 stays in review as built; `b30f8ff` goes out with
+the next version.
+
+### M23 closes (2026-11-30)
+
+Jason (2026-11-30): 「跳过我的事情 你直接继续」 — the items that wait on him stay open below; the agent
+moves on to M24.
+
+**State.**
+- 1.13.0 (25) is live. 1.13.1 (26) was approved and reads `PENDING_DEVELOPER_RELEASE`, `MANUAL`.
+  Releasing it waits on Jason's word.
+- §10's criteria hold for everything the agent could do: every new test has a recorded mutation; CI is
+  green on the final commit; `MIN_TESTS` = 785; both submissions went through the guarded tools with no
+  preflight override. H4's phone checklist was replaced by a code review on Jason's word (`09f88ff`).
+- Sentry, last 14 days (read-only): three unresolved issues, none a crash. One "App Hanging" event
+  (1.12.0 (24), an App Review device on the day it was submitted; only system frames in a render
+  commit, nothing of the app's own). Two `info` "CloudKit sync error, not surfaced" groups that M21
+  already reports on purpose. Nothing to fix.
+
+**Still Jason's** (unchanged by this section):
+- the 1.13.1 release;
+- S0, the push witness (his phone and one production `UPDATE`), and behind it the S5.2 deploy (his
+  command), D11 / B2 and §11's S0-gated items;
+- H3, the missing 1.12.0 app bundle;
+- §11's widget: registering the App Group and the seals/echoes and Lock Screen choices.
