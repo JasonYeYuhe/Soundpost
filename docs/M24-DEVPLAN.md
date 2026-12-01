@@ -1,6 +1,6 @@
 # M24 — Swift 6 language mode
 
-> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** being prepared (§5). Written alongside the work, not before it: M23 had closed
+> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** uploaded and attached, submission held for the iOS 18.5 check (§5). Written alongside the work, not before it: M23 had closed
 > (`docs/M23-DEVPLAN.md` §13, "M23 closes") with every remaining item waiting on Jason, and Jason said
 > 「跳过我的事情 你直接继续」 — skip what waits on him and carry on. Of M23 §11's list, the one item the
 > agent could do alone was "the Swift 6 strict-concurrency re-measure and flip". Nothing here ships until
@@ -278,6 +278,32 @@ Store-metadata and localization gates pass.
 so `Soundpost-iOS18` was not booted. The deployment target is iOS 17.0, and S1's isolation checks run
 against the OS's own Swift runtime, so this is the check that covers what the iOS 27 simulator cannot.
 The submission waits for it (below).
+
+**CI** `404a536` ([run 46628341458](https://github.com/JasonYeYuhe/Soundpost/actions/runs/46628341458)):
+green on both jobs — 787 tests in 106 suites (floor 787), Python 190, no warnings, debug-only and
+localization gates passed.
+
+**Upload** (`build-upload-asc.sh`, no allowances), 2026-12-01.
+- Checks before the archive: the CloudKit schema check passed. The preflight was all ✔: 1.14.0 (27),
+  Xcode 27B52 as pinned, no iCloud copies, codesign probe, clean at `404a536`, build 27 new (newest
+  26), Sentry token accepted (HTTP 200).
+- Archive: `~/Library/Developer/Xcode/Archives/2026-12-01/Soundpost 1.14.0 (27).xcarchive`. The app and
+  the widget extension are both 1.14.0 (27), `DTXcodeBuild` 27B52, `DTSDKName` iphoneos27.2; the archive
+  check passed (symbols later than iOS 17 weak).
+- dSYMs went to Sentry: app `d102742a…`, extension `bf3a0b1a…`.
+- Upload succeeded 20:02 JST, with only the known "no dSYM for Sentry.framework" stub warning. Tag
+  `v1.14.0-b27` pushed. Build 27 read `VALID` at 20:04.
+
+**App Store Connect** (each read back):
+- `create-version 1.14.0` → `PREPARE_FOR_SUBMISSION`, `MANUAL` (`17bce867…`).
+- `notes`: What's New equals `release_notes.txt` in all three locales. Description, keywords and
+  promotional text were inherited from 1.13.1 and equal their files in every locale. `promo` was not
+  run.
+- `attach 27`.
+- `check-submittable`: submittable with zero problems.
+
+**Held there.** Not submitted: the iOS 18.5 check comes first, and free space was still 22 GB after the
+upload.
 
 ## 6. Next, and what stays Jason's
 
