@@ -1,0 +1,2 @@
+• "Export my data" no longer freezes the screen while it prepares the file. With a large library, Settings keeps responding until the file is ready to share.
+• If a recording couldn't start, music or other audio that Soundpost had paused in another app can now carry on.

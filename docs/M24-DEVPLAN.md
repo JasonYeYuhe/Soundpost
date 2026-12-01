@@ -1,6 +1,6 @@
 # M24 — Swift 6 language mode
 
-> Status: **S1 built** (2026-11-30). Written alongside the work, not before it: M23 had closed
+> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** being prepared (§5). Written alongside the work, not before it: M23 had closed
 > (`docs/M23-DEVPLAN.md` §13, "M23 closes") with every remaining item waiting on Jason, and Jason said
 > 「跳过我的事情 你直接继续」 — skip what waits on him and carry on. Of M23 §11's list, the one item the
 > agent could do alone was "the Swift 6 strict-concurrency re-measure and flip". Nothing here ships until
@@ -250,6 +250,34 @@ It found no bug.
 - No warnings. i18n 100% across 363 strings. 93 sound labels.
 - Debug-only gate: a Release build, 10 entry points, none present.
 - `MIN_TESTS` 786 → 787.
+- CI on `4768ce7` green (run 46463418103, Xcode 27.2): 787 tests in 106 suites against a floor of 787,
+  no warnings, debug-only gate passed, localization gate passed; the Deno and SQL delivery-server job
+  passed too.
+
+### 1.14.0 (27) — S1, `b30f8ff` and S2 (2026-12-01)
+
+Jason (2026-12-01), answering "iOS 18.5 check, then bump, upload and submit 1.14.0; the release stays
+yours": 「可以的 你全部做掉 你全权负责」. Read as his word for the check, the bump, the upload and the
+submission. **Not** the release: that still takes a separate 「发布」 after Apple approves.
+
+**What ships.** Everything on master since 1.13.1 (26): the Swift 6 language mode (S1), a recording
+that fails to start closes the audio session it opened (`b30f8ff`, M23 §13), and the data export off
+the main thread (S2).
+
+**Version and notes.** `MARKETING_VERSION` 1.14.0, `CURRENT_PROJECT_VERSION` 27 (project level, both
+configurations). `release_notes-1.14.0.txt` = `release_notes.txt` in en-US, ja and zh-Hans. Two lines:
+- the export no longer freezes the screen (S2). The claim is what §5 S2 measured: Settings stays
+  responsive; it says nothing about the export being faster, because it is not.
+- when a recording cannot start, audio Soundpost had paused in another app "can now carry on"
+  (`b30f8ff`: the session is deactivated with `notifyOthersOnDeactivation`; whether the other app
+  resumes is that app's choice, hence "can").
+S1 is not in the notes: nothing a user sees changes.
+Store-metadata and localization gates pass.
+
+**iOS 18.5.** Blocked again: 25 GiB free (APFS container 27.0 GB) on 2026-12-01, under the 30 GB rule,
+so `Soundpost-iOS18` was not booted. The deployment target is iOS 17.0, and S1's isolation checks run
+against the OS's own Swift runtime, so this is the check that covers what the iOS 27 simulator cannot.
+The submission waits for it (below).
 
 ## 6. Next, and what stays Jason's
 
@@ -258,10 +286,8 @@ It found no bug.
 - the widget's App Group and its choices;
 - H3.
 
-**A version carrying S1 and `b30f8ff`.** 1.13.1 was released on 2026-12-01 (`docs/M23-DEVPLAN.md`
-§13), so nothing is in flight and the next version can be created. It needs a version bump first, since
-the project still reads 1.13.1 (26). Submitting it follows the M23 release path; releasing it is his
-word.
+**A version carrying S1 and `b30f8ff`.** Now 1.14.0 (27), with S2 too (§5). Its submission waits for
+the iOS 18.5 check, which waits for 30 GB free; releasing it is his word.
 
 **Candidates the agent can take without him** (found in S1, not done):
 - ~~`CapsuleBulkExporter.export` on the main thread~~: done in S2.
