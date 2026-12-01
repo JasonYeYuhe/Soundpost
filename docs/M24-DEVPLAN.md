@@ -1,6 +1,6 @@
 # M24 — Swift 6 language mode
 
-> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** uploaded and attached, submission held for the iOS 18.5 check (§5). Written alongside the work, not before it: M23 had closed
+> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** submitted 2026-12-01, `WAITING_FOR_REVIEW` (§5). Written alongside the work, not before it: M23 had closed
 > (`docs/M23-DEVPLAN.md` §13, "M23 closes") with every remaining item waiting on Jason, and Jason said
 > 「跳过我的事情 你直接继续」 — skip what waits on him and carry on. Of M23 §11's list, the one item the
 > agent could do alone was "the Swift 6 strict-concurrency re-measure and flip". Nothing here ships until
@@ -302,8 +302,16 @@ localization gates passed.
 - `attach 27`.
 - `check-submittable`: submittable with zero problems.
 
-**Held there.** Not submitted: the iOS 18.5 check comes first, and free space was still 22 GB after the
-upload.
+**Held, then submitted.** After the upload free space was still 22 GB, so the submission was held for
+the iOS 18.5 check. Jason (2026-12-01): 「直接提交吧」 — submit without it. `submit` at 11:40:52 UTC
+(20:40 JST): a new review submission `a6a503f8…` (the slot was clear). Read back: 1.14.0 and the
+submission are `WAITING_FOR_REVIEW`; 1.13.1 is still `READY_FOR_SALE`.
+
+**Not covered, shipped anyway on his word:** the Swift 6 build has run only on iOS 27 (§4). iOS 17 and
+18 users get the OS's own Swift runtime under S1's isolation checks with no local run behind it. If a
+crash shows up in Sentry on iOS 17 or 18 after release, this is where to look first.
+
+**Stopped there.** Releasing 1.14.0 after approval takes Jason's separate word.
 
 ## 6. Next, and what stays Jason's
 
@@ -312,8 +320,8 @@ upload.
 - the widget's App Group and its choices;
 - H3.
 
-**A version carrying S1 and `b30f8ff`.** Now 1.14.0 (27), with S2 too (§5). Its submission waits for
-the iOS 18.5 check, which waits for 30 GB free; releasing it is his word.
+**1.14.0 (27)** (S1, `b30f8ff`, S2) is in review (§5), submitted without the iOS 18.5 check on his
+word. Releasing it after approval is his word. The iOS 18.5 check can still run once 30 GB is free.
 
 **Candidates the agent can take without him** (found in S1, not done):
 - ~~`CapsuleBulkExporter.export` on the main thread~~: done in S2.
