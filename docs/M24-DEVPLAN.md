@@ -1,6 +1,6 @@
 # M24 — Swift 6 language mode
 
-> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** submitted 2026-12-01, `WAITING_FOR_REVIEW` (§5). Written alongside the work, not before it: M23 had closed
+> Status: **S1 and S2 built** (2026-11-30, 2026-12-01); **1.14.0 (27)** live since 2026-12-08 (§5). Written alongside the work, not before it: M23 had closed
 > (`docs/M23-DEVPLAN.md` §13, "M23 closes") with every remaining item waiting on Jason, and Jason said
 > 「跳过我的事情 你直接继续」 — skip what waits on him and carry on. Of M23 §11's list, the one item the
 > agent could do alone was "the Swift 6 strict-concurrency re-measure and flip". Nothing here ships until
@@ -313,6 +313,11 @@ crash shows up in Sentry on iOS 17 or 18 after release, this is where to look fi
 
 **Stopped there.** Releasing 1.14.0 after approval takes Jason's separate word.
 
+**Released (2026-12-08).** Jason: 「自动上架吧 过了之后」 — release it once approved. Before acting,
+`asc.py status` read v1.14.0 `PENDING_DEVELOPER_RELEASE`, `MANUAL`, build 27, matching the project's
+`MARKETING_VERSION` 1.14.0: Apple had already approved it, so there was nothing to wait for.
+`asc.py release` ran at 2026-12-08 11:23:23 UTC (20:23 JST). Read back: v1.14.0 **`READY_FOR_SALE`**.
+
 ## 6. Next, and what stays Jason's
 
 **Jason's:**
@@ -320,8 +325,9 @@ crash shows up in Sentry on iOS 17 or 18 after release, this is where to look fi
 - the widget's App Group and its choices;
 - H3.
 
-**1.14.0 (27)** (S1, `b30f8ff`, S2) is in review (§5), submitted without the iOS 18.5 check on his
-word. Releasing it after approval is his word. The iOS 18.5 check can still run once 30 GB is free.
+**1.14.0 (27)** (S1, `b30f8ff`, S2) is live since 2026-12-08 (§5). It shipped without the iOS 18.5
+check on his word, so the first thing to watch is Sentry for crashes on iOS 17 or 18. The check can still
+run once 30 GB is free.
 
 **Candidates the agent can take without him** (found in S1, not done):
 - ~~`CapsuleBulkExporter.export` on the main thread~~: done in S2.
