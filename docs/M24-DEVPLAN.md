@@ -329,6 +329,9 @@ crash shows up in Sentry on iOS 17 or 18 after release, this is where to look fi
 check on his word, so the first thing to watch is Sentry for crashes on iOS 17 or 18. The check can still
 run once 30 GB is free.
 
+**M25** (`docs/M25-DEVPLAN.md`, planned 2026-12-08) takes the candidates below that are still worth doing,
+and adds checking 1.14.0 on iOS 18.5 (and iOS 17 if Xcode 27.2 can run it).
+
 **Candidates the agent can take without him** (found in S1, not done):
 - ~~`CapsuleBulkExporter.export` on the main thread~~: done in S2.
 - **`AudioMigrator.backfillAudio`**: same shape, but M9's migration is a no-op on current libraries.

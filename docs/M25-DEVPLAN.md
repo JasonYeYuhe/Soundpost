@@ -1,0 +1,495 @@
+# M25 — Proven where it ships
+
+> Status: **PLANNED** (2026-12-08, revision 2, grounded at `698ff6b`; two Gemini rounds). Review record in §12.
+> 1.14.0 (27) went live on 2026-12-08 carrying the Swift 6 language mode (M24 S1), and it has only ever
+> run on iOS 27 simulators. Its deployment target is iOS 17.0. M25 checks it everywhere it ships,
+> turns M24's one-off isolation sweep into a gate CI runs on every push, and gets the answers that
+> unlock the next product feature (the "Coming up" widget, M26). M25 ships nothing unless it finds
+> something: a 1.14.1 exists only if a step finds a user-facing bug (§4G).
+
+---
+
+## 0. Goal & success statement
+
+When M25 is done:
+
+1. **1.14.0 has been watched.** Sentry was read on day 3 and day 7 after release (2026-12-11 and
+   2026-12-15). Every issue new in 1.14.0 is classified by OS version, and anything that happens only on
+   iOS 17 or 18 has a fix or a written reason.
+2. **CI runs the suite on iOS 18.5**, built by the release toolchain (Xcode 27.2), or §13 records
+   exactly why it cannot (measured in a spike, not assumed). Whether Xcode 27.2 can run an iOS 17
+   simulator at all is measured too, and D22 (the iOS 17 floor) is decided with that fact in hand.
+3. **A new runtime isolation check cannot ship unread — or §13 shows why a binary gate cannot do it.**
+   M24 §3 swept the debug build by hand once (559 callers of `_checkExpectedExecutor` /
+   `swift_task_isCurrentExecutor` in the app, 6 in the widget). S3 first measures what the Debug and
+   **Release** binaries actually contain (Release matters: `#if !DEBUG` code such as all of Sentry's setup
+   is invisible to a Debug sweep), and builds a CI gate only if it catches the S1 trap shape by name.
+   No gate that cannot catch its own target ships.
+4. **Tests hold a `ModelContext` across `await` only on the main actor** — a census decides which tests,
+   if any, need it (M24 §6's named suites turned out to be the wrong ones, §12).
+5. **(Optional, last)** Sentry's app-hang tracking V2 is on, so a fully blocking hang and a partly
+   blocking one are told apart.
+6. **If the disk allows** (≥ 30 GB, H1), the Swift 6 build has been driven by hand on `Soundpost-iOS18`
+   in one batched pass: the user-interface paths a unit suite cannot reach.
+7. **M26 is unblocked or explicitly parked.** Jason has answered the "Coming up" widget questions (H4)
+   or said "not now". If he answered and registered the App Group, `docs/M26-DEVPLAN.md` is written.
+
+Standing bars hold at every commit (§1.7).
+
+---
+
+## 1. Non-negotiables (carried from M23 §1, updated)
+
+1. **Calm, honest, literal copy** in EN · JA · ZH-Hans, if any string changes (M25 expects none outside
+   a possible 1.14.1's What's New). Same banned words as M23 §1.1.
+2. **No counters, streaks, nags, prompts, new notification kind.**
+3. **Free stays free; Pro stays hidden** (`ProOffer.isOnSaleInThisBuild == false`).
+4. **No new CloudKit field or entity; no Console deploy.**
+5. **No new target, App Group, entitlement, URL scheme or deployment-target raise in M25.** A raise to
+   iOS 18.0 happens only if Jason decides D22 that way, and then as its own commit with its own record.
+   The "Coming up" widget's App Group is M26's (H4). Zero new dependencies (the Sentry option in S5 is a
+   setting of the dependency already shipped).
+6. **Delete no audio** except the user's own explicit delete.
+7. **Standing bars at every commit:** warning-free on CI's Xcode 27.2 and on a clean local Xcode 27.2
+   build (`xcodebuild clean test` in place, app uninstalled from the test device first); all tests green
+   with the executed **count** confirmed against `MIN_TESTS` (now **787**) and `MIN_PY_TESTS` (now
+   **190**), raised with every step that adds tests; a new CI leg gets its own floor; i18n 100% per
+   target; CI green on the pushed commit, every job. Every new test or gate is seen to fail against a
+   deliberately broken input (`cp` snapshot, never `git checkout`; `-collect-test-diagnostics never`),
+   and every gate or tooling change has a fixture the old code passes **for the reason under test**.
+   Record mutation → failing test in §13.
+8. **Builds go through the shared package checkout** (`CLAUDE.md`, `scripts/lib/build_cache.sh`); one
+   derived-data root for this checkout; never under `~/Documents`.
+9. **Production is Jason's.** Supabase `gkjwsxotmwrgqsvfijzs` (shared): reads select only the M23 §4A
+   columns, never `token` or a full `user_key`; every write, migration or deploy is his. App Store
+   Connect writes outside the release path, and any release, are his word.
+10. **Simulators by the global rules:** listed devices by UDID, `/tmp/lock-<slug>`, no boot under 30 GB
+    free without Jason's explicit exception, every witness batched into one boot per device. While the
+    disk is under 30 GB, local runs use the already-booted shared `iPhone 17 Pro`; never shut it down.
+11. **§13 is public** (the repository is public): no other user's key prefix, due date or time zone; no
+    App Store analytics numbers (the baseline is recorded only as Jason decides). Sentry facts are
+    recorded at issue level (title, level, OS, release), not as session or user counts.
+12. **CI experiments run on a throwaway branch**, in a workflow triggered by `push` to that branch
+    (GitHub registers `workflow_dispatch` only for a workflow file on the default branch), never as red
+    commits on master; the branch is deleted afterwards only on Jason's word (branch deletions are his).
+
+---
+
+## 2. Scope
+
+| Step | What | Size | Human step |
+|---|---|---|---|
+| **S1** | Watch 1.14.0: Sentry read on day 3 and day 7, issues classified by OS | S | none (a fix → §4G) |
+| **S2** | iOS 18.5 in CI: a spike on a throwaway branch, then a job; iOS 17 measured | M | D22 after the spike |
+| **S3** | The isolation-trap gate: measure Debug and Release binaries first; build the gate only if it catches the S1 shape | S–M | none |
+| **S4** | Test isolation: a census of async tests that hold a context across `await` off the main actor; fix what it finds | S | none |
+| **S5** | (optional) Sentry app-hang tracking V2 | S | none |
+| **S6** | One batched witness pass on `Soundpost-iOS18` | S | **H1** disk |
+| **S7** | M26's plan, if H4 is answered; 1.14.1 only if S1, S2 or S6 found a user-facing bug | S–M | H4; any release is his word |
+
+**Sequence:** S1's day-3 read happens on 2026-12-11 whatever else is in progress (it is read-only). The
+day-one message asks for H1, because S6 is the only step that drives the user interface on iOS 18 (S2 runs
+unit tests only). S2's spike runs first among the building steps: its answer decides D22 and may surface a
+bug that outranks everything else. S6 runs as soon as H1 is met. Then S3.1 (measure) → S3.2 (gate, if the
+measurement allows) → S4 → S5. S7 last.
+
+**Drop order if tight:** S5 → S3.2 (the gate; S3.1's measurement stays) → S2.4 (the release-preflight
+check) → S2's iOS 17 measurement (keep 18.5).
+**Never drop** S1, S2's 18.5 spike, or S3.1's measurement of the Release binaries. If S3.2 is built, never
+drop its "no stub found / zero callers" failure or its M1 control.
+
+---
+
+## 3. Current state (grounded 2026-12-08 at `698ff6b` — re-verify)
+
+### 3.1 Release
+- **1.14.0 (27) `READY_FOR_SALE`** since 2026-12-08 11:23:23 UTC (`asc.py release` on Jason's
+  「自动上架吧 过了之后」; M24 §5). 1.13.1 (26) was live before it. Nothing is in review.
+- 1.14.0 = Swift 6 language mode (S1, `ddebef5`), a failed recording start closes its audio session
+  (`b30f8ff`), the data export off the main thread (S2, `4768ce7`).
+- It was submitted **without** the iOS 18.5 check on Jason's word (「直接提交吧」): free space was 22 GB.
+- Archive: `~/Library/Developer/Xcode/Archives/2026-12-01/Soundpost 1.14.0 (27).xcarchive`, tag
+  `v1.14.0-b27`, dSYMs in Sentry.
+
+### 3.2 Bars
+- 787 tests in 106 suites (`MIN_TESTS` 787), Python policy/gate tests 190 (`MIN_PY_TESTS` 190), no
+  warnings, i18n 100% across 363 strings in two targets, 93 sound labels.
+- `SWIFT_VERSION = 6.0` in all 8 configurations; no default actor isolation setting.
+- `IPHONEOS_DEPLOYMENT_TARGET = 17.0` (project level).
+
+### 3.3 CI
+- One app job, "Build, test & guard standing bars (Xcode 27.2)", on the `xcode-27` image, plus the
+  "Delivery server tests (Deno + SQL)" job. The 26.6 job was retired in M23 (D23).
+- The `xcode-27` image (README, image 20261123) has **only iOS 27.0, 27.1 and 27.2 simulator runtimes**
+  (27.1 and one 27.2 offer only `iPhone Duo`). The `macos-26` image has iOS 26.2–26.5 runtimes with
+  Xcode 26.x only; neither has iOS 18 or 17. So an iOS 18 leg means downloading a runtime in the job.
+- The app tests run with one `xcodebuild test` (not `build-for-testing` + `test-without-building`), ad-hoc
+  signing, the cached Swift package directory, on a simulator picked by name
+  (`scripts/ci/pick_simulator.py`, which refuses a runtime below its `min_ios` argument).
+- `check-debug-only.sh` already makes a **Release** build in CI (10 entry points, none present).
+
+### 3.4 Local machine
+- Simulator runtimes: iOS 18.5 (22F77) and iOS 27.0. `Soundpost-iOS18` (iPhone 16 Pro type, iOS 18.5,
+  `DAF29479-…`) is Soundpost's legacy-iOS device; it is shut down.
+- Free space on 2026-12-08: 23 GiB — under the 30 GB rule, so S6 waits on H1.
+- Xcode 27.2 (27B52), pinned by `scripts/release-toolchain.env`.
+
+### 3.5 Sentry (read-only, 2026-12-08)
+- 3 unresolved issues in 14 days, **none a crash**, none from 1.14.0 yet: two `info` "CloudKit sync
+  error, not surfaced" groups (reported on purpose since M21) and one "App Hanging" on a 1.12.0 App Review
+  device (system frames only, M23 §13).
+- sentry-cocoa **8.58.3**. `SentryBootstrap.start()` runs only in Release (`#if canImport(Sentry) &&
+  !DEBUG`), with `enableAppHangTracking = true` (`SentryBootstrap.swift:30`). `SentryBootstrap` is a
+  nonisolated `enum`, so its `beforeSend` / `beforeBreadcrumb` closures carry no actor isolation and no
+  runtime check today; nothing has ever *verified* that by scanning a Release binary.
+- Sentry's API no longer serves the discover / events datasets ("query the spans or errors dataset
+  instead"). The issues endpoint with a `query` works (used above).
+
+### 3.6 What M24 learned that M25 builds on
+- **A `@ModelActor` runs its methods on the main thread on the iOS 27 simulator** (M24 §2). Nobody has
+  checked iOS 18. `AudioMigrator` and `SoundprintBackfill` are still `@ModelActor`s; the exporter is not
+  (S2). The tests `BulkExportRunsOffTheMainThreadTests` and `BackfillListensOffTheMainThreadTests`
+  assert off-main work through `@concurrent`, which does not depend on that behaviour, so they should
+  hold on iOS 18 too; S2 will show it.
+- **The sweep method** (M24 §3): `otool -Iv` gives the stub addresses of `_checkExpectedExecutor` and
+  `swift_task_isCurrentExecutor`; `xcrun objdump -d` lists every function that calls one; `swift-demangle`
+  names them. Debug products: `Soundpost.app/Soundpost.debug.dylib` and
+  `SoundpostWidgetExtension.appex/SoundpostWidgetExtension.debug.dylib` (Xcode's debug dylib split).
+- Both test store helpers (`TestSupport.freshStore()` `:36`, `TestSupport.isolatedStore()` `:113`) and
+  `LargeLibrary.makeStore()` make a fresh `ModelContext(container)`, not the main context. The suites M24
+  §6 named are already `@MainActor` where they touch a store (`SoundprintRetryTests` `:24`; the store-using
+  suites in `SoundprintTests.swift`); `SoundprintTests` itself (`:34`) is mostly pure values, with its one
+  store test marked `@MainActor` (`:174`).
+- The trap shape: a closure written in a main-actor context and passed to an Objective-C block parameter
+  that is not `Sendable` (the DEBUG Photos change block, fixed in S1). A completion handler of an
+  async-importable method is implicitly `@Sendable` and does not trap.
+
+---
+
+## 4. Design
+
+### 4A. S1 — watch 1.14.0 (read-only)
+
+On **2026-12-11** and **2026-12-15**:
+- `GET /api/0/projects/jason-yeyuhe/soundpost/issues/?query=release:1.14.0&statsPeriod=14d` (and
+  `is:unresolved` without the release filter, to catch a regression grouped into an old issue). For each
+  issue: level, title, first/last seen, and the OS versions of its events
+  (`/issues/{id}/tags/os/` or the latest event's `contexts.os`).
+- Also compare: did any issue that existed before 1.14.0 change its OS mix toward iOS 17/18?
+- Record in §13 at issue level only (§1.11).
+
+**Triggers.** A crash in 1.14.0, or a new 1.14.0 hang with Soundpost's own frames, that appears only on
+iOS 17 or 18 (1.14.0 runs app-hang tracking V1, which cannot tell a fully blocking hang from a partly
+blocking one) → stop the other steps, reproduce on `Soundpost-iOS18` (H1, or Jason's exception for this one boot) or in S2's CI
+leg, fix with a test that fails without the fix, and prepare 1.14.1 (§4G). A Swift isolation trap shows
+as `EXC_BREAKPOINT` with `_dispatch_assert_queue_fail` / `swift_task_checkIsolated*` frames.
+
+**Not a trigger:** the known CloudKit `info` groups; a hang with only system frames (M23 §13's rule).
+
+### 4B. S2 — iOS 18.5 in CI
+
+**S2.1 — the spike** (throwaway branch `ci/old-ios-spike`; a separate workflow file triggered by
+`on: push: branches: [ci/old-ios-spike]`. Not `workflow_dispatch`: GitHub registers a dispatch trigger
+only for a workflow file on the default branch, §12 F1. `ci.yml` runs on pushes to `main`, `master` and
+`release/**` only (`ci.yml:18-27`), so it does not run on the spike branch, and master is untouched). On
+`xcode-27`, `DEVELOPER_DIR` = Xcode 27.2:
+1. `xcrun simctl list runtimes`; `df -h` (runner disk).
+2. `time xcodebuild -downloadPlatform iOS -buildVersion 18.5 -architectureVariant arm64` (the forms
+   Xcode 27.2's `xcodebuild -help` lists; the arm64 variant is the smaller image and the runner is
+   Apple silicon) — exit code, duration, size on disk. If that is refused, try `-exportPath <dir>` then
+   `xcodebuild -importPlatform <dmg>` (or `xcrun simctl runtime add`) and record which worked.
+3. `UDID=$(xcrun simctl create "Soundpost-CI-18" com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro <runtime-id>)`
+   — `simctl create` prints the UDID; the picker is not used (it takes the newest runtime that offers a
+   name, which would be 27.2).
+4. The same `xcodebuild test` as `ci.yml` against that UDID (same signing, same package cache), and the
+   executed count, the `Failing tests:` block and the duration.
+5. The same for iOS 17 (`-buildVersion 17.5`): does Xcode 27.2 download it, create a device, and run
+   the tests? A refusal is an answer; record its exact text.
+Each attempt is recorded in §13 with the run URL. Nothing lands on master from the spike; the branch is
+left for Jason to delete (§1.12).
+
+**S2.2 — the job**, if step 4 worked: **its own workflow file**, `.github/workflows/ci-old-ios.yml`
+("Test on iOS 18.5 (Xcode 27.2)"), not a gated job inside `ci.yml` — so a run's conclusion is this
+job's, never a green overall `ci.yml` run with this job skipped (§12 F3).
+- Steps: checkout, the same package cache restore as `ci.yml`, the runtime download, `simctl create`
+  (UDID captured), `xcodebuild test`, the count and `Failing tests:` checks.
+- Floor: `MIN_TESTS_OLD_IOS` in that file's workflow-level `env`, equal to the executed count; a
+  `test_gates.py` parity test pins its placement, as `CiParityTests` does for `ci.yml`.
+- No `actions/cache` for the runtime: a 7–9 GB image beside the ~1.9 GB package cache risks evicting the
+  package cache under the 10 GB repository budget (§12 F8).
+- **Triggers** are decided from the spike's numbers: if download + create costs under ~6 minutes, on
+  every push to `master` and `release/**`; otherwise `workflow_dispatch` (once the file is on the default
+  branch, dispatch works for any ref) plus a weekly `schedule`. The warning gate and the other gates stay in `ci.yml`
+  (same compiler, same source).
+
+**S2.3 — what fails on 18.5.** For each failing test: a product bug → fix it (a test that fails without
+the fix; it ships in 1.14.1, §4G); an OS-dependent expectation (for example the SoundAnalysis
+vocabulary or a widget API) → `.enabled(if:)` / `#available` on that test only, with the reason
+written beside it and in §13. Never a suite-wide skip, never a lowered floor without a recorded reason.
+Expected differences worth checking first: `VocabularyPinTests` (classifier labels per OS),
+`WidgetExtensionTests` and the control (iOS 18 APIs), `@ModelActor` threading (§3.6).
+
+**S2.4 — the release check.** `release-preflight.sh` gains a check `old-ios`, **in `upload` mode only**
+(an `archive` dry run is never blocked by it): the newest `ci-old-ios.yml` run for `HEAD`
+(`gh run list --workflow ci-old-ios.yml --commit <sha>`) has the job "Test on iOS 18.5 (Xcode 27.2)"
+with `conclusion == "success"` (`gh run view <id> --json jobs`). Missing run → fail, printing the
+`gh workflow run ci-old-ios.yml --ref <branch>` to start one (the current branch from
+`git rev-parse --abbrev-ref HEAD`, so a release from `release/**` tests its own commit); red, skipped, cancelled or another commit's
+run → fail. It fails closed when `gh` is missing or unauthenticated, and
+`RELEASE_PREFLIGHT_ALLOW=old-ios` can name it. Fixtures in `test_gates.py` with a stub `gh` for each
+case, messages asserted; the old preflight passes each red case (the reason under test).
+
+**D22 (Jason) after the spike:**
+- (a) Xcode 27.2 runs iOS 17 in CI → a 17 leg like the 18.5 one; the floor stays 17.0, now tested.
+- (b) It cannot → **keep 17.0, untested below 18.5** (the default), or raise to 18.0 (users on iOS 17
+  stop receiving updates but keep 1.14.0). The plan's default is (b)-keep.
+
+### 4C. S3 — the isolation-trap gate
+
+**Why measure first.** Revision 1 designed the gate on paper; review found three ways it could pass
+green while broken (§12 F2, F4): a single allowlist checked strictly per configuration fails one of
+them for entries only the other has; normalising closure ordinals lets a new unsafe closure inside an
+already-listed function pass; and the S1 Photos trap's check sat in the **shared** generic main-actor
+block thunk (`$sIeg_Ieg_TRScMTU`, M24 §3), so allowlisting that thunk as "a caller" allowlists every
+future trap of the same shape. Release code (`SWIFT_COMPILATION_MODE = wholemodule`, `-O`) may also
+inline, outline (`OUTLINED_FUNCTION_*`) or tail-call the checks. So S3 is two parts.
+
+**S3.1 — measure (no gate, no CI change).**
+1. Builds: the Debug products from a normal test build (paths from `xcodebuild -showBuildSettings`
+   `TARGET_BUILD_DIR`, never a guess), and the Release products from `check-debug-only.sh` (it builds
+   into `$TMPDIR/soundpost-debugonly-dd`; S3.1 reads the path it prints or adds an output flag).
+2. For each binary — enumerated with `scripts/lib/project_model.py … executables`; in Debug each
+   executable maps to `<exe>.debug.dylib` beside it — list the target stubs (`otool -Iv`), every
+   function that branches to one (`objdump -d`: `bl` and tail-call `b`, and indirect forms through the
+   GOT if `-O` emits them), demangled. Record counts per configuration and how much the two sets
+   overlap.
+3. **The S1 shape (control M1).** In a `#if DEBUG` file under `Soundpost/` (scanned: the app target, not
+   the test bundle), reintroduce a closure written in a `@MainActor` function and passed to a
+   non-`Sendable` Objective-C block parameter. Record where its check lands: in a symbol named after
+   its enclosing function, or only inside the shared thunk. If only in the thunk, find the function that
+   references the thunk's address (`adrp`/`add` to the thunk symbol in `objdump -d`) and whether that
+   reference names the enclosing function. Remove the file afterwards (`cp` snapshot).
+4. **Churn (control M3).** Add an earlier closure to a function that already has listed closures; record
+   which keys change with and without ordinal normalisation.
+5. Write the result in §13 and decide:
+   - **Build S3.2** only if M1 is caught **by its enclosing function's name** — directly, or through the
+     thunk-reference second level — in the Debug scan at least, and the Release scan's output is
+     stable enough to list (no unnamed outlined functions in the caller set, or a rule that maps them
+     back).
+   - **Otherwise** S3 stops: §13 records why a binary gate cannot catch the shape here, and M24 §6's
+     gate item is closed with that reason. A gate that cannot catch its own target is not built.
+
+**S3.2 — the gate** (only after S3.1 says yes). `scripts/check-isolation-traps.py` (standard library
+only) and `scripts/isolation-traps.allowlist`, tests in `scripts/test_gates.py`.
+- **One invocation over both binary sets** (Debug and Release); each allowlist entry is
+  `<key> | <debug|release|both> | <category> | <reason>`, and an entry is stale only if it matches
+  nothing in the configurations it names. CI passes `--strict`, so a stale entry fails and is removed in
+  the commit that made it stale.
+- **Keys** are the demangled caller names. Closure ordinals are kept **unless** S3.1 showed normalising
+  them still catches M1; no `*` wildcards. Shared thunks are never allowlisted as callers: their
+  referencing functions are the callers (the second level), if S3.1 found that works.
+- **Failure rules** (each a fixture): an unlisted caller → fail with its name and binary; **no target
+  stub in a binary that should have them, or zero callers in total → fail** (M15 §11P: an empty scan is
+  a broken scan); a missing binary, or a binary without its anchor string (as `check-debug-only.sh`
+  asserts) → fail.
+- **First allowlist** = the current binaries' callers, each read once and categorised (the categories
+  M24 §3 found) — that read is the review, recorded in §13 with counts per configuration.
+- **CI** (`ci.yml`): a step after the test build, reading Debug paths from `-showBuildSettings`, and
+  `check-debug-only.sh` handing over its Release `.app` path.
+- **Controls:** M1 (the S1 shape in a `#if DEBUG` app file) → fails naming its function; M2 (a fixture
+  binary text without the stubs) → fails "no stub found"; M3 (an earlier closure added) → the result
+  S3.1 predicted. Plus fixture tests on canned `otool` / `objdump` / demangler text.
+
+**What it does not do.** It does not decide whether a check can fire; a human or agent reads each new
+entry, as in M24 §3. It turns "nobody looked" into a red CI run — if S3.1 shows it can.
+
+### 4D. S4 — test isolation (a census first)
+
+M24 §6 said some backfill tests use a main-thread context from non-isolated tests and named
+`SoundprintTests` and `SoundprintRetryTests`. Review showed those suites are already `@MainActor` where
+they touch a store (§3.6, §12 F5), and every store helper makes a fresh `ModelContext(container)`, not
+the main context. The real question is narrower: **which async test functions that are not on the main
+actor hold a `ModelContext` (or a `CapsuleStore` around one) across an `await`?** A non-`Sendable`
+context resumed on another thread after a suspension is the hazard.
+- **Census:** every `async` `@Test` in a suite without `@MainActor` (and without a per-test
+  `@MainActor`) that makes or receives a store and awaits while holding it. Recorded in §13 with
+  file:line.
+- **Fix:** mark each such test or suite `@MainActor`; no test changes meaning; the executed count is
+  unchanged; a full clean run before and after is the check.
+- **If the census finds none,** S4 closes with the census recorded and M24 §6's item struck.
+
+### 4E. S5 — Sentry app-hang V2 (optional)
+
+`options.enableAppHangTrackingV2 = true` in `SentryBootstrap.start()` (sentry-cocoa 8.58.3). First,
+read the 8.58.3 headers in the package checkout for the property's exact name, its iOS availability and
+whether it replaces or needs `enableAppHangTracking`; record that in §13. Same data class (stack
+traces, no PII), so no privacy-label change; confirm `PrivacyInfo.xcprivacy` needs none.
+**A new source pin**, because none exists for the options today: `SentryBootstrapTests` pins only the
+breadcrumb scrubber (`startInstallsTheScrubber`, `:57`). S5 adds a source test that pins the V2 option
+and, beside it, the privacy-critical ones (`sendDefaultPii = false`, `attachScreenshot = false`,
+`attachViewHierarchy = false`, `tracesSampleRate = 0.0`), each seen to fail when its line is changed.
+Not user-visible; it ships with the next version.
+
+### 4F. S6 — one batched pass on `Soundpost-iOS18`
+
+Only with H1 (≥ 30 GB free, or Jason's exception for this one boot). Lock `/tmp/lock-soundpost-ios18`;
+boot by UDID; install the current Swift 6 Debug build fresh; drive M24 §4's flow: onboarding, both
+permission prompts, record → Home mid-take → back to review, play to the end, "Tag where I am", save,
+open the capsule, Settings toggle, Export my data (share sheet, then close it), add the "New capsule"
+widget (iOS 18 lists it only after the first launch) and tap it, the Control Center control. Same
+process throughout, no crash report afterwards. Then shut the device down and release the lock. If S2's
+18.5 leg exists, also run the full suite on it here once (`xcodebuild test`) and compare with CI.
+
+### 4G. S7 — M26, and 1.14.1 only if needed
+
+- **1.14.1** exists only if S1, S2 or S6 found a user-facing bug. Then: the fix commit, What's New in
+  three languages (`release_notes-1.14.1.txt` = `release_notes.txt`), `MARKETING_VERSION` 1.14.1, the
+  next build number, the M23/M24 release path (preflight with no override, `build-upload-asc.sh`,
+  `create-version`, `notes`, `attach`, `check-submittable`, `submit`). Submitting it is in scope as
+  M24's was; **releasing it is Jason's word.**
+- **M26.** If Jason answered H4 and registered the App Group, write `docs/M26-DEVPLAN.md` for the "Coming
+  up" widget, grounded read-only (M23 §11 is the starting design), reviewed as this plan was, with its
+  kickoff prompt. If he said "not now", record that and list the agent-doable candidates instead (§11).
+
+---
+
+## 5. Work breakdown
+
+| Step | Commits (each pushed, CI green, before the next) |
+|---|---|
+| S1 | none, or one §13 note per read |
+| S2 | spike: none on master; job: `ci-old-ios.yml` + floor + parity test; fixes per S2.3 (each its own commit); S2.4 with fixtures |
+| S3 | S3.1: §13 only; S3.2 (if built): the script, allowlist and fixtures; then the CI step (after a green local run) |
+| S4 | one commit, or §13 only if the census finds nothing |
+| S5 | one commit |
+| S6 | §13 only |
+| S7 | M26 plan + kickoff prompt; or the 1.14.1 commits |
+
+---
+
+## 6. Privacy / legal delta
+
+None expected. S5 changes how hangs are classified, not what is collected; confirm against
+`PrivacyInfo.xcprivacy` and the App Store privacy label (crash and diagnostic data, not linked, not
+tracking). CI legs and gates touch no user data.
+
+---
+
+## 7. Risks & mitigations
+
+| Risk | Mitigation |
+|---|---|
+| The runtime download makes every CI run slow or flaky | S2.2 decides the trigger from measured numbers; a scheduled/tag-triggered job plus S2.4 keeps the check at release time |
+| Xcode 27.2 cannot run iOS 17 or 18.5 simulators in CI | the spike says so in minutes; D22; S6 stays the local fallback |
+| OS-dependent test expectations make the 18.5 leg red forever | S2.3: per-test `.enabled(if:)` with a written reason, never a suite skip |
+| The allowlist churns on unrelated edits, or a looser key hides a new trap | S3.1 measures both (M1, M3) before a key rule is chosen; no wildcards; no gate if M1 is not caught by name |
+| A gate that reads an empty scan as clean | "no stub found" and "zero callers" fail (M2 control) |
+| A shared thunk hides every future trap of the S1 shape | thunks are never callers; the functions that reference them are (S3.1 decides if that works) |
+| A skipped job reads as green | the iOS 18.5 leg is its own workflow; the preflight reads the job's conclusion |
+| A 1.14.0 crash on old iOS is found late | S1 reads Sentry on day 3, not at the end of M25 |
+| Disk stays under 30 GB | S6 waits; S2's CI leg covers the unit-suite half without the local disk |
+
+---
+
+## 8. Human-in-the-loop (needs Jason)
+
+A bold default is the plan's assumption for building, never consent for a production write, an App
+Store Connect write outside the release path, an Apple account change, or a release.
+
+- **H1 — disk for S6:** ≥ 30 GB free, or an explicit exception for one batched boot of
+  `Soundpost-iOS18`. Default: **S6 waits**.
+- **H2 — S0, the push witness** (carried since M21; M23 §4A Option A or B). Still the only way to know a
+  far seal's push arrives. Default: **waits on you**.
+- **H3 — the missing 1.12.0 app bundle** (carried, M23 §8 H3). Default: **nothing to do**.
+- **H4 — the "Coming up" widget (M26):** do you want it next? If yes: register the App Group
+  `group.com.soundpost.Soundpost` (an Apple account change), and decide (a) seals only, or seals and
+  echoes; (b) Home Screen only, or also the Lock Screen (a date on the Lock Screen can reveal an
+  anniversary). Default: **not started until you answer**.
+- **D22 — the iOS 17 floor**, after S2's spike (§4B). Default: **keep 17.0**.
+- **D20 — a New Year's Eve in-app event:** closed as "no" unless you say otherwise by 2026-12-10 (the
+  M23 default).
+- **Any 1.14.1 release** after approval: your word.
+
+---
+
+## 9. Reuse map
+
+| Need | Already exists |
+|---|---|
+| The sweep method | M24 §3 (`otool -Iv`, `objdump -d`, `swift-demangle`) |
+| Gate fixtures and helpers | `scripts/test_gates.py` (`ArchiveTests` helpers, stub binaries), `scripts/lib/project_model.py` |
+| A Release build in CI | `scripts/check-debug-only.sh` (into `$TMPDIR/soundpost-debugonly-dd`) |
+| CI floor parity tests | `CiParityTests` in `scripts/test_gates.py` |
+| Picking a simulator by name | `scripts/ci/pick_simulator.py` (tested) |
+| Package cache in CI | `ci.yml` "Restore / Save Swift packages", `scripts/lib/build_cache.sh` |
+| Preflight checks with named allowances | `scripts/release-preflight.sh`, `scripts/lib/release_policy.sh` |
+| Thread-probe seams | `CapsuleBulkExporter.exportThreadForTesting`, the backfill's probe (M24) |
+| Isolated stores in async tests | `TestSupport.isolatedStore()` |
+| The release path | M23 §13 S7, M24 §5 "1.14.0 (27)" |
+
+---
+
+## 10. Acceptance criteria
+
+- §0 holds, or §13 says which item could not be met and why (measured, not assumed).
+- Every new gate has fixtures the old code passes for the reason under test; M1–M3 controls recorded.
+- CI green on the final commit on every job; floors at the final counts.
+- Nothing released without Jason's word; no production write; no simulator boot under 30 GB without
+  his exception.
+
+---
+
+## 11. Out of scope / M26
+
+- **The "Coming up" widget** (M26, H4), as designed in M23 §11.
+- `AudioMigrator` off the main thread: same shape as M24 S2, but M9's migration is a no-op on current
+  libraries (no data to move). Reopens if Sentry shows a hang in it.
+- The delivery items that wait on S0 (M23 §11): the stale-cancel family with a guarded server cancel,
+  B1, the content-free daily push count.
+- `sealedAt` (Console deploy); `CLGeocoder` → `MKReverseGeocodingRequest` and the VideoExporter
+  AVAssetWriter/Reader migration (when the deployment target rises).
+- An app preview video (Jason records it); the landing page's Smart App Banner and `og:` tags.
+
+---
+
+## 12. Review record
+
+### Round 1 — Gemini 4 Hydrogen (high), via `agy`, 2026-12-08
+
+Revision 1 was reviewed by Gemini 4 Hydrogen (`agy --model gemini-4-hydrogen-high`, `--sandbox`, run in
+a throwaway `git archive` copy of `698ff6b` plus the plan, told to read only). Verdict: **CHANGES
+REQUESTED**, 9 findings. Each was checked against the code before the plan changed.
+
+| ID | Sev. | Finding | Check | Change |
+|---|---|---|---|---|
+| F1 | blocker | A `workflow_dispatch`-only file on a throwaway branch cannot be triggered (GitHub registers dispatch only from the default branch) | right (GitHub's rule; `ci.yml:18-27` runs on `main`/`master`/`release/**` pushes only, so a push-triggered spike branch runs nothing else) | §4B S2.1: the spike runs `on: push` to its own branch |
+| F2 | blocker | One allowlist checked `--strict` per configuration fails Debug on Release-only entries and vice versa (`#if DEBUG` `VideoSelfTest`, `#if !DEBUG` Sentry, `-O` wholemodule) | right | §4C: one invocation over both sets; entries tagged `debug`/`release`/`both`; stale per tag |
+| F3 | major | `gh run list --workflow ci.yml` reads the run's overall conclusion, green with a gated job skipped; the check would block archive dry runs and an untagged release commit | right | §4B S2.2: its own workflow `ci-old-ios.yml`; S2.4 reads the job's conclusion, upload mode only, prints the dispatch command when missing |
+| F4 | major | Normalised ordinals and `*` let a new closure in a listed function pass; the S1 shape's check sits in the shared `$sIeg_Ieg_TRScMTU` thunk, so listing it lists every future trap; `-O` outlining makes keys unstable | right (M24 §3 itself names the thunk as the Photos shape) | §4C split: S3.1 measures where M1's check lands, Debug and Release, and churn; S3.2 is built only if M1 is caught by its enclosing function's name; no wildcards; thunks never callers |
+| F5 | major | S4 named suites that are already `@MainActor` with isolated stores; `SoundprintTests` is mostly pure; `AlmanacTests` is not `@MainActor` | partly: the named suites are wrong (`SoundprintRetryTests.swift:24`, `SoundprintTests.swift:174`); but `AlmanacTests` uses `LargeLibrary.makeStore()`, a fresh `ModelContext(container)` in synchronous tests, which is not the hazard | §4D: a census of async off-main tests holding a context across `await`; close with the census if none |
+| F6 | major | Debug `.debug.dylib` and Release `.app` paths are not obtainable as written; M1 in `SoundpostTests/` would be in an unscanned bundle | right (`project_model.py` lists executables, not `.debug.dylib`; `check-debug-only.sh` builds into `$TMPDIR/soundpost-debugonly-dd`) | §4C: `-showBuildSettings` `TARGET_BUILD_DIR`; executable → `<exe>.debug.dylib`; the Release path handed over by `check-debug-only.sh`; M1 in a `#if DEBUG` file under `Soundpost/` |
+| F7 | major | Priority: S3 is a heavy allowlist for a tiny-usage app while the iOS 18 UI paths stay unwitnessed; S2 runs unit tests only | partly: agreed on order and on not building a gate that cannot catch its target; the measurement stays because a Release-binary scan is the only way to see `#if !DEBUG` code | §2 sequence: H1 asked on day one, S6 as soon as it is met, S3.1 before any gate, S3.2 dropped before S2.4 |
+| F8 | minor | The picker would choose iOS 27.2; a runtime in `actions/cache` risks evicting the package cache; the floor needs a parity test | right (`pick_simulator.py:30-48`; `CiParityTests` `test_gates.py:650`) | §4B: UDID from `simctl create`; no runtime cache; `MIN_TESTS_OLD_IOS` workflow-level with a parity test |
+| F9 | minor | No source test pins Sentry's options today; V1 hang tracking cannot tell fully from partly blocking, so S1's trigger was unreadable | right (`SentryBootstrapTests.swift:57` pins the scrubber only) | §4E: a new options pin (V2 plus the privacy-critical options); §4A: trigger on any new 1.14.0 hang with Soundpost frames on iOS 17/18 |
+
+It judged S1, the S2 spike, the "no stub found / zero callers" premise, the per-test `.enabled(if:)`
+rule and the §1/§8 safety rules sound.
+
+### Round 2 — Gemini 4 Hydrogen (high) on revision 2, 2026-12-08
+
+Same setup, asked to judge each round-1 change and to look for new problems. Verdict: **APPROVE WITH
+CHANGES**. F2–F9 RESOLVED; F1 PARTLY, because §1.12 still said "with `workflow_dispatch`". Two new
+minor findings, both right and both applied:
+
+| ID | Sev. | Finding | Change |
+|---|---|---|---|
+| N1 | minor | §1.12 contradicted S2.1 on `workflow_dispatch` (the F1 remainder) | §1.12 now says a push-triggered workflow on the throwaway branch |
+| N2 | minor | S2.4 printed `--ref master`, wrong for a release from `release/**` (`ci.yml:26`) | S2.4 prints the current branch from `git rev-parse --abbrev-ref HEAD` |
+
+Revision 2 with these two edits is the plan of record.
+
+---
+
+## 13. Build record
+
+(Written alongside the work.)
