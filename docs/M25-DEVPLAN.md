@@ -564,3 +564,55 @@ container:
   So the zero is a finding, not a scan that saw nothing.
 
 M24 §6's item is closed: the suites it named are on the main actor wherever they touch a store.
+
+### S3.1 — what the binaries contain (2026-12-17), and why S3.2 is not built
+
+**Counts** (functions that branch to `_checkExpectedExecutor` or `swift_task_isCurrentExecutor`):
+
+| binary | compiler | app | widget |
+|---|---|---|---|
+| Debug | Xcode 27.3 (27C47, Swift 6.4.4) | 558 | 6 |
+| Debug, with control M1 in it | Xcode 27.2 (27B52, Swift 6.4.2), in CI | 562 | not scanned |
+| **Release, the shipped 1.14.0 (27) archive** | Xcode 27.2 | **414** | 6 |
+
+- The Release scan reads the shipped binary and takes names from its dSYM. All 414 have names: no
+  `OUTLINED_FUNCTION_*`, every check a plain `bl`. `-O` leaves only `swift_task_isCurrentExecutor`.
+  By demangled name, 381 of the Release callers are also in Debug.
+- **Sentry's setup (`#if !DEBUG`) contains no check.** §3.5 argued that; now it has been looked at.
+
+**M1, the S1 shape.** The fixed Photos call with its `@Sendable` removed, plus new closures of the same
+shape in a main-actor class (nothing captured; a value captured; main-actor state touched):
+
+| compiler | where the check lands |
+|---|---|
+| **Xcode 27.2** | in each closure itself, named by its enclosing function: `closure #1 in closure #2 in VideoSelfTestView.runPhotosCheck()`, `closure #1 in M1Control.m1Plain()`, and the other two. Those four are the only callers that the 27.3 build without M1 does not have. The repaired form adds none. |
+| **Xcode 27.3** | **nowhere.** The same source gives the same 558 callers as without it. |
+
+- So the check is not in the shared thunk `$sIeg_Ieg_TRScMTU`, as §4C assumed from M24 §3; the thunk's
+  references do not change with M1.
+- Not seen by either compiler: a `@MainActor` function value passed on as the block, instead of a closure
+  literal.
+- The 27.3 difference is the compiler's. A file of a few lines shows it at deployment targets 17, 18 and
+  27, and with `-O`. `-enable-actor-data-race-checks` (a frontend flag, off by default) brings the
+  checks back.
+
+**M3, churn.** One button added at the top of `CaptureView.idleView`: four new keys and two stale ones. The
+keys that stay now name other closures than the ones that were read: `closure #5` is the old `#3`. With
+ordinals dropped there is **no** new key at all, so a new unsafe closure in a listed function would pass.
+
+**Decision: S3.2 is not built.** This departs from §4C's rule, which M1 passes on 27.2, because of a fact the
+rule did not have:
+- On the next Xcode the gate is blind, and silently so: with the exact S1 bug in the source it would
+  report the same 558 callers and stay green. That is the gate §0.3 says not to ship. This Mac is already
+  on 27.3 (day one), so the move is the next toolchain change, not a distant one.
+- Until then it would cost about a thousand reviewed lines, edited with every button.
+- What it would guard is one call site, in a DEBUG-only screen, already fixed.
+
+M24 §6's gate item is closed with this reason. It reopens if a later compiler emits the check again; M1
+is the test for that.
+
+**Worth knowing when the pin moves to 27.3:** there the S1 mistake no longer traps. The closure runs on the
+framework's queue without any check, so a crash becomes a possible silent data race. The candidate for that is
+a Debug test run with `-enable-actor-data-race-checks`, not a scan (for M26 to weigh).
+
+Not measured: M1 in a Release build on 27.2.

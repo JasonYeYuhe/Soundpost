@@ -338,8 +338,7 @@ and adds checking 1.14.0 on iOS 18.5 (and iOS 17 if Xcode 27.2 can run it).
 - ~~Backfill tests on a main-thread context from non-isolated tests~~ (`SoundprintTests`,
   `SoundprintRetryTests`): closed 2026-12-17, M25 §13 S4. Those suites are already on the main actor
   wherever they touch a store.
-- **An isolation-trap gate.** Scan the debug build for functions that call `_checkExpectedExecutor` /
-  `swift_task_isCurrentExecutor`, and fail on any entry not on a reviewed allowlist. This is §3's sweep
-  as a script, so the next Photos-style block is found by CI instead of by a crash.
+- ~~An isolation-trap gate~~ (§3's sweep as a script): measured and not built, M25 §13 S3.1. Xcode 27.3
+  no longer emits the check in this shape, so the gate would pass with the bug in place.
 - Sentry app-hang V2 (`enableAppHangTrackingV2`, available in sentry-cocoa 8.58.3): reports fully- and
   partially-blocking hangs separately. Low priority while the only hang ever reported was system-only.
