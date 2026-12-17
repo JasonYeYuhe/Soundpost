@@ -1,6 +1,8 @@
 name: Old iOS spike (throwaway)
 
-# M25 S2.1, round 4. Importing an old runtime on xcode-27 does not last: the image of 2026-12-16
+# M25 S2.1, round 5. Round 4 (run 49963487935) got as far as loading the test bundle: macos-15's own
+# Testing.framework is older than the one the tests were built against, so 27.2's travels along.
+# Importing an old runtime on xcode-27 does not last: the image of 2026-12-16
 # refuses the 18.5 image as unsigned (run 49960538761). So build with Xcode 27.2 and run the
 # products on macos-15, which has iOS 18.5 and can download 17.5.
 on:
@@ -36,17 +38,22 @@ jobs:
           echo "RESULT build rc=$rc seconds=$(( $(date +%s) - s ))"; [ $rc = 0 ] || { grep -E 'error:' build/build.log | head; exit 1; }
           cd "$DD/Build/Products"; ls; ls Debug-iphonesimulator Debug-iphonesimulator/Soundpost.app/Frameworks
           # The testing frameworks must be the ones the tests were compiled against, not the runner's.
+          # a: Swift Testing only, XCTest stays the runner's. b: XCTest too.
+          PF="$DEVELOPER_DIR/Platforms/iPhoneSimulator.platform/Developer"; mkdir fw-a fw-b
+          cp -R "$PF"/Library/Frameworks/Testing.framework "$PF"/Library/Frameworks/_Testing_*.framework "$PF"/usr/lib/lib_TestingInterop.dylib fw-a/
+          cp -R fw-a/* fw-b/; cp -R "$PF"/Library/Frameworks/XC*.framework "$PF"/Library/PrivateFrameworks/XCT*.framework "$PF"/usr/lib/libXCTestSwiftSupport.dylib fw-b/
           python3 - *.xctestrun <<'P'
-          import plistlib, sys
+          import copy, plistlib, sys
           d = plistlib.load(open(sys.argv[1], 'rb'))
-          e = d['SoundpostTests']['TestingEnvironmentVariables']
-          for k in ('DYLD_FRAMEWORK_PATH', 'DYLD_LIBRARY_PATH'):
-              e[k] = '__TESTHOST__/Frameworks:' + e[k]; print(k, e[k])
-          print('DYLD_INSERT_LIBRARIES', e.get('DYLD_INSERT_LIBRARIES'))
-          plistlib.dump(d, open(sys.argv[1], 'wb'))
+          for v in 'ab':
+              x = copy.deepcopy(d); e = x['SoundpostTests']['TestingEnvironmentVariables']
+              for k in ('DYLD_FRAMEWORK_PATH', 'DYLD_LIBRARY_PATH'):
+                  e[k] = f'__TESTROOT__/fw-{v}:' + e[k]
+              plistlib.dump(x, open(f'{v}.xctestrun', 'wb'))
           P
+          ls fw-a fw-b
           # A tarball, because an artifact zip drops the executable bits.
-          tar -czf "$RUNNER_TEMP/products.tgz" *.xctestrun Debug-iphonesimulator; ls -lh "$RUNNER_TEMP/products.tgz"
+          tar -czf "$RUNNER_TEMP/products.tgz" a.xctestrun b.xctestrun fw-a fw-b Debug-iphonesimulator; ls -lh "$RUNNER_TEMP/products.tgz"
       - uses: actions/upload-artifact@v7
         with:
           name: products

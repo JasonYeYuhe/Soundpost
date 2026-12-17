@@ -1,11 +1,11 @@
 #!/bin/bash
-# M25 S2.1 round 4. The products come from Xcode 27.2. Create a device on $RUNTIME, run the suite
+# M25 S2.1 round 5. The products come from Xcode 27.2. Create a device on $RUNTIME, run the suite
 # in passes, and sample the process when it goes quiet.
 mkdir -p build/samples build/crashes
 UDID="$(xcrun simctl create "Soundpost-CI-$IOS" "$DEVICE" "$RUNTIME")" || { echo "RESULT create rc=1"; exit 1; }
 echo "created $UDID"; sysctl -n hw.ncpu hw.memsize; s=$(date +%s)
 xcrun simctl bootstatus "$UDID" -b | tail -3; echo "RESULT boot rc=${PIPESTATUS[0]} seconds=$(( $(date +%s) - s ))"
-XCTESTRUN="$(ls "$PRODUCTS"/*.xctestrun | head -1)"; echo "xctestrun $XCTESTRUN"; sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; echo
+sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; echo
 
 # run <name> <max seconds> <xcodebuild args…>
 run() {
@@ -35,8 +35,12 @@ run() {
   sed -n '/^Failing tests:/,/^$/p' "$log"; grep -E '^✘|video export (started|finished|failed)' "$log" | cut -c1-300 | head -60
 }
 V=SoundpostTests/VideoExporterTests
-# A device that xcodebuild does not list yet answers rc 70 in a minute; ask again.
-for i in 1 2 3 4 5; do rm -rf build/hello*; run hello 600 -only-testing:SoundpostTests/WaveformGeometryTests; grep -q 'Unable to find a device' build/hello.log || break; sleep 20; done
+# Which set of testing frameworks works: the first that runs any test.
+for v in a b; do
+  XCTESTRUN="$PRODUCTS/$v.xctestrun"; run hello-$v 600 -only-testing:SoundpostTests/WaveformGeometryTests
+  grep -qE 'Test run with [1-9][0-9]* tests?' build/hello-$v.log && { echo "RESULT frameworks $v"; break; }
+  grep -m2 -E 'Symbol not found|encountered an error|error:' build/hello-$v.log | cut -c1-600
+done
 run one 900 -only-testing:"$V/exportProducesOneH264VideoTrackAndOneAudioTrack()"
 run video-serial 1200 -parallel-testing-enabled NO -only-testing:"$V"
 run full 1800
