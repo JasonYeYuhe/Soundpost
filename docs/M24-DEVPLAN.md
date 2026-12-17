@@ -335,8 +335,9 @@ and adds checking 1.14.0 on iOS 18.5 (and iOS 17 if Xcode 27.2 can run it).
 **Candidates the agent can take without him** (found in S1, not done):
 - ~~`CapsuleBulkExporter.export` on the main thread~~: done in S2.
 - **`AudioMigrator.backfillAudio`**: same shape, but M9's migration is a no-op on current libraries.
-- **Backfill tests on a main-thread context from non-isolated tests** (`SoundprintTests`,
-  `SoundprintRetryTests`): make those suites `@MainActor` so the context is used where it belongs.
+- ~~Backfill tests on a main-thread context from non-isolated tests~~ (`SoundprintTests`,
+  `SoundprintRetryTests`): closed 2026-12-17, M25 §13 S4. Those suites are already on the main actor
+  wherever they touch a store.
 - **An isolation-trap gate.** Scan the debug build for functions that call `_checkExpectedExecutor` /
   `swift_task_isCurrentExecutor`, and fail on any entry not on a reviewed allowlist. This is §3's sweep
   as a script, so the next Photos-style block is found by CI instead of by a crash.

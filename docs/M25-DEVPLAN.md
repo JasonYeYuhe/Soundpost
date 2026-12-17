@@ -541,3 +541,26 @@ day, which found no issue for 1.14.0, stands in for both. It was repeated before
 - 1.14.0 does report to Sentry: its release-health data exists, with no crashed session.
 - **No trigger (§4A) fired.** What this does not show: that iOS 17 and 18 are fine. The app has few users,
   and a quiet Sentry says nothing about an OS nobody has opened it on. S2 and S6 still carry that question.
+
+### S4 — the census (2026-12-17): none, so nothing to fix
+
+Every `async` `@Test` in `SoundpostTests/`, with the isolation of the function or of its innermost type
+(a nested type does not inherit its outer type's actor), and whether its body names a store, context or
+container:
+
+| | count |
+|---|---|
+| `async` tests | 128 |
+| on the main actor | 111 |
+| off it | 17 |
+| off it and holding a store or context across `await` | **0** |
+
+- The 17 were then read by hand: seven in `NotificationSchedulerTests` (a mock notification center), six
+  in `SoundprintTests` (a stub classifier and `/dev/null`), and one or two each in `SoundConsentTests`,
+  `SoundSummaryWriterTests` and `ElevatedConfidenceFloorTests` (value types only). None opens a store.
+- No `async` helper off the main actor takes one either, and no test uses `Task.detached`, `async let` or a
+  task group.
+- **Control:** with every `@MainActor` removed from a copy of the tests, the same script reports 62 tests.
+  So the zero is a finding, not a scan that saw nothing.
+
+M24 §6's item is closed: the suites it named are on the main actor wherever they touch a store.
