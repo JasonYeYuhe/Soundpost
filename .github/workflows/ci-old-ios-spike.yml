@@ -1,0 +1,137 @@
+name: Old iOS spike (throwaway)
+
+# M25 S2.1: can Xcode 27.2 on the xcode-27 image download, boot and test on iOS 18.5, and on
+# iOS 17.5? Runs only on this branch and never merges; the answers go to M25-DEVPLAN §13.
+on:
+  push:
+    branches: [ci/old-ios-spike]
+
+jobs:
+  spike:
+    name: iOS ${{ matrix.ios }} on Xcode 27.2
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ios: "18.5"
+            runtime: com.apple.CoreSimulator.SimRuntime.iOS-18-5
+            device: com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro
+          - ios: "17.5"
+            runtime: com.apple.CoreSimulator.SimRuntime.iOS-17-5
+            device: com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro
+    env:
+      EXPECTED_XCODE: "Xcode 27.2"
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      IOS: ${{ matrix.ios }}
+      RUNTIME: ${{ matrix.runtime }}
+      DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Before
+        run: |
+          mkdir -p build
+          xcodebuild -version
+          sw_vers
+          df -h / /System/Volumes/Data
+          xcrun simctl list runtimes
+
+      - name: Download the runtime (each form in turn, timed)
+        run: |
+          have() { xcrun simctl list runtimes -j | python3 -c 'import json,sys; sys.exit(not any(r["identifier"]==sys.argv[1] and r["isAvailable"] for r in json.load(sys.stdin)["runtimes"]))' "$RUNTIME"; }
+          attempt() {
+            local label="$1" start rc; shift
+            echo "::group::$label: $*"
+            start=$(date +%s); rc=0
+            "$@" > build/dl.log 2>&1 || rc=$?
+            tr '\r' '\n' < build/dl.log | awk 'NF' | tail -15
+            echo "::endgroup::"
+            echo "RESULT $label rc=$rc seconds=$(( $(date +%s) - start ))"
+            return $rc
+          }
+          attempt A-arm64 xcodebuild -downloadPlatform iOS -buildVersion "$IOS" -architectureVariant arm64 || true
+          have || attempt B-universal xcodebuild -downloadPlatform iOS -buildVersion "$IOS" -architectureVariant universal || true
+          have || attempt C-default xcodebuild -downloadPlatform iOS -buildVersion "$IOS" || true
+          if ! have; then
+            mkdir -p "$RUNNER_TEMP/rt"
+            attempt D-export xcodebuild -downloadPlatform iOS -buildVersion "$IOS" -exportPath "$RUNNER_TEMP/rt" || true
+            ls -lh "$RUNNER_TEMP/rt"
+            for dmg in "$RUNNER_TEMP"/rt/*.dmg; do
+              [ -e "$dmg" ] || continue
+              attempt E-import xcodebuild -importPlatform "$dmg" || true
+              have || attempt F-runtime-add xcrun simctl runtime add "$dmg" || true
+            done
+          fi
+          # A finished download can take a moment to mount.
+          for _ in $(seq 1 24); do have && break; sleep 5; done
+          xcrun simctl list runtimes
+          xcrun simctl runtime list -v || true
+          df -h / /System/Volumes/Data
+          have
+
+      - name: Create and boot the device
+        id: sim
+        run: |
+          UDID="$(xcrun simctl create "Soundpost-CI-$IOS" "$DEVICE" "$RUNTIME")"
+          echo "created $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          time xcrun simctl bootstatus "$UDID" -b
+
+      - name: Name the Swift package directory
+        run: |
+          echo "SOUNDPOST_SPM_DIR=$RUNNER_TEMP/SourcePackages" >> "$GITHUB_ENV"
+          echo "SPM_CACHE_XCODE=$(echo "$EXPECTED_XCODE" | tr ' ' '-')" >> "$GITHUB_ENV"
+          echo "SPM_RESOLVED_SHA=$(shasum -a 256 Soundpost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Restore Swift packages
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/SourcePackages
+          key: spm-${{ runner.os }}-${{ env.SPM_CACHE_XCODE }}-${{ env.SPM_RESOLVED_SHA }}
+
+      - name: Test
+        run: |
+          source scripts/lib/build_cache.sh
+          local_build_args "$PWD"
+          start=$(date +%s)
+          set +e
+          xcodebuild test \
+            -project Soundpost.xcodeproj -scheme Soundpost \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/old-ios.xcresult \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" DEVELOPMENT_TEAM="" \
+            ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"} \
+            > build/xcodebuild.log 2>&1
+          echo "RESULT xcodebuild rc=$? seconds=$(( $(date +%s) - start ))"
+          set -e
+          tail -60 build/xcodebuild.log
+          echo "── counts"
+          grep -E 'Test run with [0-9]+ tests?' build/xcodebuild.log || echo "NO 'Test run with' line"
+          echo "── Failing tests"
+          sed -n '/^Failing tests:/,/^$/p' build/xcodebuild.log
+          echo "── Swift Testing failures"
+          grep -E '^✘' build/xcodebuild.log | head -80 || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" build/xcodebuild.log
+
+      - name: Crash reports
+        if: always()
+        run: |
+          mkdir -p build/crashes
+          find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer .github/workflows/ci-old-ios-spike.yml -exec cp {} build/crashes/ \; 2>/dev/null || true
+          ls -l build/crashes
+          df -h /System/Volumes/Data
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: old-ios-${{ matrix.ios }}
+          path: |
+            build/xcodebuild.log
+            build/dl.log
+            build/crashes
+            build/old-ios.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
