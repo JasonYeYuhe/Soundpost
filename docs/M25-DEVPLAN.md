@@ -462,6 +462,8 @@ Added during the build (2026-12-17):
 - **S5, Sentry app-hang V2**: dropped first, as §2's order says, so 1.14.1 carries only its fix.
 - **A Debug test run with `-enable-actor-data-race-checks`**, for when the pin moves to 27.3 (S3.1).
 - **Moving the pin to 27.3** needs a CI image with 27.3; `xcode-27` has 27.0–27.2.
+- **60-second limits on main-actor tests** that take 12–22 s on CI under contention: one runner stall
+  (`14c319e`, §13) pushed two past them. Raise or restructure if it recurs.
 - **An iOS 17.5 leg**, only if D22 says so: serial, and either the RenderBox hang is avoided by drawing the
   card image eagerly, or the video suite stays serialized (S2).
 
@@ -783,6 +785,12 @@ the default; releases run with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Conte
   `WAITING_FOR_REVIEW`; 1.14.0 still `READY_FOR_SALE`.
 
 **Stopped there.** Releasing 1.14.1 after approval takes Jason's separate word.
+
+**CI on `14c319e`** (this record, docs only): "CI (iOS 18.5)" green (run 50050263118). "CI" run 50050263136
+failed its first attempt: `aRecorderTheSystemStoppedHandsItsTakeToReview` and
+`postingRemoteChangeNotificationTriggersReschedule` hit their 60-second limits while every main-actor test of that
+window took 96–117 s (normally 12–22 s; before S6, 22 s). A runner stall, not the code: the same tree was green
+three times before. The failed job's rerun (attempt 2) was green, 789 against 789.
 
 ### Where M25 stands (2026-12-17)
 
