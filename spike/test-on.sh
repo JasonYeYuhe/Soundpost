@@ -1,26 +1,18 @@
 #!/bin/bash
-# M25 S2.1 round 3. Products are already built. Create a device on $RUNTIME, wait until
-# xcodebuild can see it, run the suite in passes, and sample the process when it goes quiet.
+# M25 S2.1 round 4. The products come from Xcode 27.2. Create a device on $RUNTIME, run the suite
+# in passes, and sample the process when it goes quiet.
 mkdir -p build/samples build/crashes
 UDID="$(xcrun simctl create "Soundpost-CI-$IOS" "$DEVICE" "$RUNTIME")" || { echo "RESULT create rc=1"; exit 1; }
 echo "created $UDID"; sysctl -n hw.ncpu hw.memsize; s=$(date +%s)
 xcrun simctl bootstatus "$UDID" -b | tail -3; echo "RESULT boot rc=${PIPESTATUS[0]} seconds=$(( $(date +%s) - s ))"
-source scripts/lib/build_cache.sh; local_build_args "$PWD"
-XCTESTRUN="$(ls "$DD"/Build/Products/*.xctestrun | head -1)"; echo "xctestrun $XCTESTRUN"
-s=$(date +%s); seen=0
-for i in $(seq 1 10); do
-  xcodebuild -project Soundpost.xcodeproj -scheme Soundpost -showdestinations ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"} > build/dest-$i.log 2>&1
-  if grep -q "$UDID" build/dest-$i.log; then seen=1; break; fi
-  echo "attempt $i: not listed ($(grep -c 'iOS Simulator' build/dest-$i.log) simulator lines) $(uptime)"; sleep 20
-done
-echo "RESULT visible=$seen attempts=$i seconds=$(( $(date +%s) - s ))"
+XCTESTRUN="$(ls "$PRODUCTS"/*.xctestrun | head -1)"; echo "xctestrun $XCTESTRUN"; sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; echo
 
 # run <name> <max seconds> <xcodebuild args…>
 run() {
   local name=$1 max=$2; shift 2
   local log="build/$name.log" s; s=$(date +%s)
   xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "platform=iOS Simulator,id=$UDID" \
-    -derivedDataPath "$DD" -resultBundlePath "build/$name.xcresult" -collect-test-diagnostics never "$@" > "$log" 2>&1 &
+    -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "build/$name.xcresult" -collect-test-diagnostics never "$@" > "$log" 2>&1 &
   local xb=$! size=0 last quiet=0 n=0; last=$(date +%s)
   while kill -0 $xb 2>/dev/null; do
     sleep 5
@@ -43,6 +35,8 @@ run() {
   sed -n '/^Failing tests:/,/^$/p' "$log"; grep -E '^✘|video export (started|finished|failed)' "$log" | cut -c1-300 | head -60
 }
 V=SoundpostTests/VideoExporterTests
+# A device that xcodebuild does not list yet answers rc 70 in a minute; ask again.
+for i in 1 2 3 4 5; do rm -rf build/hello*; run hello 600 -only-testing:SoundpostTests/WaveformGeometryTests; grep -q 'Unable to find a device' build/hello.log || break; sleep 20; done
 run one 900 -only-testing:"$V/exportProducesOneH264VideoTrackAndOneAudioTrack()"
 run video-serial 1200 -parallel-testing-enabled NO -only-testing:"$V"
 run full 1800
