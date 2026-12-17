@@ -1,8 +1,8 @@
 # M25 — Proven where it ships
 
 > Status: **BUILT** 2026-12-17 (§13, "Where M25 stands"): S1–S4 and S6 done, S5 dropped. S6 found a user-facing
-> bug, fixed on master; **1.14.1 (28)** is versioned and waits for an Xcode 27.2 archive. Waiting on Jason: H2,
-> H4, D22, and Xcode 27.2 on this Mac. Planned 2026-12-08, revision 2, grounded at `698ff6b`; two Gemini
+> bug, fixed on master; **1.14.1 (28)** SUBMITTED 2026-12-17, `WAITING_FOR_REVIEW`, `MANUAL` (§13): its
+> release is Jason's word. Waiting on Jason: H2, H4. Planned 2026-12-08, revision 2, grounded at `698ff6b`; two Gemini
 > rounds, review record in §12.
 > 1.14.0 (27) went live on 2026-12-08 carrying the Swift 6 language mode (M24 S1), and it has only ever
 > run on iOS 27 simulators. Its deployment target is iOS 17.0. M25 checks it everywhere it ships,
@@ -752,6 +752,38 @@ Xcode, and GitHub's `xcode-27` image has 27.0–27.2, so it cannot move yet. Get
 Apple sign-in, which is Jason's. Upload, `create-version`, `notes`, `attach`, `check-submittable` and `submit`
 follow once the archive exists; releasing after approval is his word.
 
+**Jason's word (2026-12-17).** To "submit 1.14.1, keep iOS 17.0 (D22)": 「可以的 你继续吧」. To "shall I
+download Xcode 27.2": 「你下载吧」, and he signed in to developer.apple.com himself (1Password's bridge did not
+answer). Read as his word for the download, the upload and the submission. **Not** the release.
+
+**Xcode 27.2.** `Xcode 27.2.xip` (2,045,843,072 bytes, as the download page said: 1.91 GB), signed "Apple
+Software" up to Apple Root CA (`pkgutil --check-signature`). Chrome saved it into iCloud Drive's Downloads; it was
+moved out at once and trashed after unpacking. Installed beside 27.3 as `/Applications/Xcode_27.2.app`:
+`xcodebuild -version` 27B52, no first-launch step needed, `codesign --verify --deep --strict` clean. 27.3 stays
+the default; releases run with `DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`. 32 GiB free after.
+
+**Upload** (`build-upload-asc.sh`, no allowances), 2026-12-17 20:41–20:44 JST, at `e24652c`.
+- Checks before the archive: the CloudKit schema check passed (Production has all four record types). The
+  preflight was all ✔: 1.14.1 (28), Xcode 27B52 as pinned, no iCloud copies, codesign probe, clean tree,
+  **the job "Test on iOS 18.5 (Xcode 27.2)" green on `e24652c` (run 49983495393)** — the S2 check's first real
+  use —, build 28 new (newest 27), Sentry token accepted.
+- Archive: `~/Library/Developer/Xcode/Archives/2026-12-17/Soundpost 1.14.1 (28).xcarchive`; the archive check
+  passed (app and widget both 1.14.1 (28), later-than-iOS-17 symbols weak).
+- dSYMs to Sentry: app `ebd46fdb…`, extension `bf3a0b1a…`, Sentry.framework `9df00cb7…`.
+- Upload succeeded, with only the known "no dSYM for Sentry.framework" warning. Tag `v1.14.1-b28` pushed.
+  Processing took about half an hour this time (`buildUploads` read `PROCESSING` with no errors meanwhile);
+  build 28 read `VALID` at 21:12.
+
+**App Store Connect** (each read back):
+- `create-version 1.14.1` → `PREPARE_FOR_SUBMISSION`, `MANUAL` (`a845faf4…`).
+- `notes`; then What's New, description, keywords and promotional text read back equal to their files in
+  en-US, ja and zh-Hans.
+- `attach 28`; `check-submittable`: submittable.
+- `submit` at 12:13:24 UTC (21:13 JST): review submission `6b104c4c…`. Read back: 1.14.1 and the submission
+  `WAITING_FOR_REVIEW`; 1.14.0 still `READY_FOR_SALE`.
+
+**Stopped there.** Releasing 1.14.1 after approval takes Jason's separate word.
+
 ### Where M25 stands (2026-12-17)
 
 Against §0:
@@ -772,5 +804,8 @@ Acceptance (§10): every new gate and test was seen to fail on its mutation; CI 
 commit; floors 789 / 789 / Python 202. Nothing was released; no production write; both simulator boots were
 at 38 GiB free.
 
-**Recommendation for M26**, if H4 stays open: ship 1.14.1 first; then a small milestone of the §11 items that
+D22: iOS 17.0 stays. Jason answered the recommendation with 「可以的 你继续吧」 (2026-12-17); read that way and
+told him so. The iOS 17 facts behind it are in S2 and S6.
+
+**Recommendation for M26**, if H4 stays open: release 1.14.1 once approved; then a small milestone of the §11 items that
 need nobody — the day count and the onboarding layout — and nothing larger until H4 is answered.
