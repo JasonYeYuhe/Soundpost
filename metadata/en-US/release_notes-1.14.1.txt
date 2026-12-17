@@ -1,0 +1,1 @@
+• Without an iCloud account, Soundpost wrongly said your capsules were backed up to iCloud. Until you sign in to iCloud they are kept only on this device, and Soundpost now says so.

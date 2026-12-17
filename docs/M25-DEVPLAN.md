@@ -720,3 +720,21 @@ were both still there. The two tests that fail on 17.5 use **in-memory** stores.
 shown to reach the app, whose store is on disk. The case that matters, a save that really fails, could not be
 measured: a SQLite trigger that refuses the delete made CoreData stop the process ("Unable to recover from
 optimistic locking failure") on both versions. Left there; it goes with D22.
+
+### 1.14.1 (28) — the iCloud line (2026-12-17)
+
+**What ships.** Everything on master since 1.14.0 (27). Under `Soundpost/` that is only S6's fix (`e50c2eb`):
+nothing else in the app changed since the `v1.14.0-b27` tag. S2's CI and preflight changes do not ship.
+
+**Version and notes.** `MARKETING_VERSION` 1.14.1, `CURRENT_PROJECT_VERSION` 28 (project level, both
+configurations). `release_notes-1.14.1.txt` = `release_notes.txt` in en-US, ja and zh-Hans, one line: without
+an iCloud account the app wrongly said the capsules were backed up; until you sign in they are only on this
+device, and it now says so. The ja and zh-Hans wording follows the app's own strings for that state
+(この端末にのみ保存 / 仅保存在本机). Reviewed by hand against M23 §1.1: no banned words, no exclamation.
+Store-metadata gate passes.
+
+**What stops it here.** The archive. `release-preflight.sh` refuses any Xcode but the pinned 27B52, and this
+Mac has only Xcode 27.3 (27C47) (day one, §13). The pin can only move in a commit whose CI ran on the new
+Xcode, and GitHub's `xcode-27` image has 27.0–27.2, so it cannot move yet. Getting 27.2 onto this Mac takes an
+Apple sign-in, which is Jason's. Upload, `create-version`, `notes`, `attach`, `check-submittable` and `submit`
+follow once the archive exists; releasing after approval is his word.

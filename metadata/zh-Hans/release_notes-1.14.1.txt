@@ -1,0 +1,1 @@
+• 未登录 iCloud 时，Soundpost 会错误地显示你的胶囊已备份到 iCloud。在登录 iCloud 之前，胶囊仅保存在本机，现在会如实显示。

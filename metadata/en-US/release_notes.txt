@@ -1,2 +1,1 @@
-• "Export my data" no longer freezes the screen while it prepares the file. With a large library, Settings keeps responding until the file is ready to share.
-• If a recording couldn't start, music or other audio that Soundpost had paused in another app can now carry on.
+• Without an iCloud account, Soundpost wrongly said your capsules were backed up to iCloud. Until you sign in to iCloud they are kept only on this device, and Soundpost now says so.
