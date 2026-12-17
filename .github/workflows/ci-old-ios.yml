@@ -1,0 +1,127 @@
+name: CI (iOS 18.5)
+
+# The suite on iOS 18.5, the OS below the one ci.yml tests on (M25 §4B). Its own workflow, not a job
+# in ci.yml: a run's conclusion is then this job's, and the release preflight reads the job by name.
+#
+# Built by the release compiler, run somewhere else. Xcode 27.2 refuses to download iOS 18.5, and
+# of four imports of an old runtime into the xcode-27 image only one got as far as running a test
+# (M25 §13 S2). macos-15 has the runtime, but only older Xcodes; they run the products with the
+# building Xcode's testing frameworks (scripts/ci/package_test_products.py).
+#
+# The warning gate and the other gates stay in ci.yml: same source, same compiler.
+
+on:
+  push:
+    branches: [ci/old-ios-spike]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-old-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+# The floor, as in ci.yml. Lower than ci.yml's MIN_TESTS only for a test that cannot run on
+# iOS 18.5, with the reason beside that test.
+env:
+  MIN_TESTS_OLD_IOS: "787"
+
+jobs:
+  build:
+    name: Build for testing (Xcode 27.2)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      EXPECTED_XCODE: "Xcode 27.2"
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Assert the toolchain
+        run: |
+          xcodebuild -version
+          [ "$(xcodebuild -version | head -1)" = "$EXPECTED_XCODE" ]
+
+      # ci.yml's package cache, read only: ci.yml resolves and saves it.
+      - name: Name the Swift package directory
+        run: |
+          echo "SOUNDPOST_SPM_DIR=$RUNNER_TEMP/SourcePackages" >> "$GITHUB_ENV"
+          echo "SPM_CACHE_XCODE=$(echo "$EXPECTED_XCODE" | tr ' ' '-')" >> "$GITHUB_ENV"
+          RESOLVED="Soundpost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          echo "SPM_RESOLVED_SHA=$(shasum -a 256 "$RESOLVED" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/SourcePackages
+          key: spm-${{ runner.os }}-${{ env.SPM_CACHE_XCODE }}-${{ env.SPM_RESOLVED_SHA }}
+
+      - name: Build for testing
+        run: |
+          source scripts/lib/build_cache.sh
+          local_build_args "$PWD"
+          xcodebuild build-for-testing \
+            -project Soundpost.xcodeproj \
+            -scheme Soundpost \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" \
+            PROVISIONING_PROFILE_SPECIFIER="" DEVELOPMENT_TEAM="" \
+            ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"}
+
+      - name: Pack the products with this Xcode's testing frameworks
+        run: |
+          python3 scripts/ci/package_test_products.py "$RUNNER_TEMP/dd/Build/Products" \
+            "$DEVELOPER_DIR/Platforms/iPhoneSimulator.platform/Developer" "$RUNNER_TEMP/products.tgz"
+          ls -lh "$RUNNER_TEMP/products.tgz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-products
+          path: ${{ runner.temp }}/products.tgz
+          compression-level: 0
+          retention-days: 1
+
+  test:
+    # The release preflight looks for this exact name (scripts/lib/release_policy.sh).
+    name: Test on iOS 18.5 (Xcode 27.2)
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      # At the same path as in the build job: some tests read the sources by #filePath.
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: test-products
+          path: ${{ runner.temp }}/products
+
+      # By runtime, not through pick_simulator.py: that takes the newest runtime offering a name.
+      - name: Create and boot the iOS 18.5 simulator
+        run: |
+          tar -xzf "$RUNNER_TEMP/products/products.tgz" -C "$RUNNER_TEMP/products"
+          UDID="$(xcrun simctl create Soundpost-CI-18 com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro com.apple.CoreSimulator.SimRuntime.iOS-18-5)"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$UDID" -b
+
+      # One test at a time. In parallel, iOS 17.5 deadlocked inside RenderBox (three video exports
+      # and a card image, M25 §13 S2); ci.yml has the parallel run.
+      - name: Test
+        run: |
+          mkdir -p build
+          xcodebuild test-without-building \
+            -xctestrun "$(ls "$RUNNER_TEMP"/products/*.xctestrun)" \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -parallel-testing-enabled NO \
+            -resultBundlePath build/old-ios.xcresult \
+            | tee build/old-ios.log
+          scripts/ci/assert_test_run.sh build/old-ios.log "TEST EXECUTE SUCCEEDED" "$MIN_TESTS_OLD_IOS"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: xcresult-ios-18.5
+          path: build/old-ios.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
