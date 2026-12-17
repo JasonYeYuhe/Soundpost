@@ -17,7 +17,7 @@
 #       Status 0 when the archive's Info.plist records `destination = upload` with
 #       `uploadEvent.state = success`.
 #   allow_validate / allow_has CHECK
-#       RELEASE_PREFLIGHT_ALLOW=<check>[,<check>] — only copies, keychain, build-number.
+#       RELEASE_PREFLIGHT_ALLOW=<check>[,<check>] — only copies, keychain, build-number, old-ios.
 #   legacy_override_refused
 #       Status 0 (and a message) when the retired RELEASE_PREFLIGHT_OVERRIDE is set.
 #   tree_is_dirty DIR
@@ -31,7 +31,7 @@
 #   sentry_probe_verdict HTTP_CODE / sentry_probe
 #       401 is fatal (status 1); 403 and network errors warn (status 2); 2xx passes.
 
-RELEASE_ALLOW_NAMES="copies keychain build-number"
+RELEASE_ALLOW_NAMES="copies keychain build-number old-ios"
 
 default_archive_path() {
   printf '%s/%s/Soundpost %s (%s).xcarchive\n' "$1" "$4" "$2" "$3"
@@ -265,4 +265,41 @@ toolchain_matches() {
   echo "        Either install Xcode $want beside it and run with DEVELOPER_DIR=/Applications/<that Xcode>.app/Contents/Developer,"
   echo "        or bump the pin in a commit whose CI ran on the new build."
   return 1
+}
+
+# ── The suite on iOS 18.5 (M25 §4B S2.4) ──────────────────────────────────────
+#   old_ios_verdict DIR       Status 0 when the newest ci-old-ios.yml run for DIR's HEAD has its
+#                             test job green; otherwise prints why. Anything `gh` cannot answer
+#                             is a "no". Reads the job, not the run: 1.14.0 shipped without this
+#                             check because nothing asked for it.
+OLD_IOS_JOB="Test on iOS 18.5 (Xcode 27.2)"
+
+old_ios_verdict() {
+  local dir="$1" sha branch runs id jobs
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "gh is not installed, so the iOS 18.5 run cannot be read (brew install gh)"
+    return 1
+  fi
+  sha="$(git -C "$dir" rev-parse HEAD 2>/dev/null)" || { echo "git cannot resolve HEAD, so no iOS 18.5 run can be matched to it"; return 1; }
+  branch="$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+  if ! runs="$(cd "$dir" && gh run list --workflow ci-old-ios.yml --commit "$sha" --limit 1 --json databaseId,headSha 2>&1)"; then
+    echo "gh could not list the iOS 18.5 runs: $runs"
+    return 1
+  fi
+  id="$(printf '%s' "$runs" | python3 -c 'import json, sys
+print(next((r["databaseId"] for r in json.load(sys.stdin) if r["headSha"] == sys.argv[1]), ""))' "$sha" 2>/dev/null)"
+  if [ -z "$id" ]; then
+    echo "no iOS 18.5 run for ${sha:0:7}. Push it, or start one and wait for it:"
+    echo "        gh workflow run ci-old-ios.yml --ref $branch"
+    return 1
+  fi
+  if ! jobs="$(cd "$dir" && gh run view "$id" --json jobs 2>&1)"; then
+    echo "gh could not read run $id: $jobs"
+    return 1
+  fi
+  printf '%s' "$jobs" | python3 -c 'import json, sys
+run, name, sha = sys.argv[1:]
+state = next((j["conclusion"] or j["status"] for j in json.load(sys.stdin)["jobs"] if j["name"] == name), "missing")
+print(f"the job \"{name}\" is {state} for {sha[:7]} (run {run})")
+sys.exit(state != "success")' "$id" "$OLD_IOS_JOB" "$sha"
 }

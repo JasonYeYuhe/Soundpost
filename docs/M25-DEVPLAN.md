@@ -616,3 +616,61 @@ framework's queue without any check, so a crash becomes a possible silent data r
 a Debug test run with `-enable-actor-data-race-checks`, not a scan (for M26 to weigh).
 
 Not measured: M1 in a Release build on 27.2.
+
+### S2 — iOS 18.5 in CI (2026-12-17)
+
+**S2.1, the spike.** Five rounds on `ci/old-ios-spike`
+(`https://github.com/JasonYeYuhe/Soundpost/actions/runs/<id>`):
+
+| round, run | what was tried | result |
+|---|---|---|
+| 1, 49945168887 | Xcode 27.2 `-downloadPlatform iOS -buildVersion 18.5` / `17.5`, four forms each | refused: "iOS 18.5 (arm64Only) is not available for download." |
+| 2, 49945936579 | Build numbers and nine neighbours; runtimes exported on `macos-15` (Xcode 26.3), moved as artifacts, imported on `xcode-27` | all refused but 26.5; export and both imports work. 18.5: xcodebuild never listed the device. 17.5: 169 tests passed, then silence until the 90-minute limit |
+| 3, 49960538761 | The same runtimes; build first, wait for the device | 17.5 imported but never listed; 18.5's image refused ("no code signature"), on a runner image three weeks newer than round 2's |
+| 4, 49963487935 | Build on `xcode-27`, run the products on `macos-15` | the app starts; the test bundle needs symbols that Xcode 26.3's `Testing.framework` lacks |
+| 5, 49965791469 | Round 4, with 27.2's own testing frameworks in front | **iOS 18.5: 787 tests, all green, in parallel and one at a time. iOS 17.5: below** |
+
+So the plan's shape, a runtime brought into the `xcode-27` image, is not used: of four imports one got as
+far as running a test, for three different reasons. Round 5 needs no runtime moved at all.
+
+**This is also the check 1.14.0 shipped without**, as far as unit tests reach: the shipped Swift code (no
+change under `Soundpost/` since) passes on iOS 18.5. The screens are still S6's.
+
+**S2.2, the job.** `.github/workflows/ci-old-ios.yml`, job "Test on iOS 18.5 (Xcode 27.2)": built by the
+release Xcode, run on `macos-15`.
+- Trigger: every push to `master` and `release/**`. Getting the runtime costs nothing (the image has it);
+  create and boot took 88 s, under the plan's 6 minutes. The whole run takes about 10 minutes.
+- One test at a time, because of the 17.5 deadlock below; `ci.yml` keeps the parallel run.
+- `MIN_TESTS_OLD_IOS` = `MIN_TESTS` = 787, tied by a test.
+- `scripts/ci/package_test_products.py` packs the testing frameworks; `scripts/ci/assert_test_run.sh` wants
+  the success marker and the count. Both fail on nothing found.
+
+Seen green on the spike branch (run 49970404235, 787 tests), and seen red there (run 49971814973) with a
+planted defect that exists only below iOS 26 (no `rollback()` after a failed delete): 787 ran,
+`aFailedDeleteKeepsTheCapsuleItsCorrectionsItsAudioAndItsPush` failed, and so did the job.
+
+**S2.3.** No test fails on 18.5, so no test was touched and there is no 1.14.1 from it.
+
+**S2.4.** `release-preflight.sh` asks for that job, green, for `HEAD`, in `upload` mode only. Missing,
+red, cancelled, skipped, still running, another commit's, or a `gh` that cannot answer: refused. Nameable as
+`RELEASE_PREFLIGHT_ALLOW=old-ios`. The preflight from before passes every one of those cases.
+
+Mutations, each seen to fail its test: floor lowered; `release/**` dropped; job renamed; the test step allowed
+to fail; frameworks searched last; a missing framework accepted; two `.xctestrun` files accepted; floor, marker
+and count line ignored one by one; failures not named (`OldIosCiTests`). No check at all; only `failure`
+refused; any commit's run; any job; a drifted job name; `gh` down as a pass; `old-ios` not nameable
+(`PreflightTests`). Python tests 190 → 202.
+
+**What iOS 17.5 showed, for D22.** The suite can run there: the same products, and `macos-15` downloads the
+runtime (51 s and 239 s in two runs). One at a time, 785 of 787 tests pass. What does not:
+1. **A product bug.** `ModelContext.rollback()` does not bring back a pending delete on iOS 17. When the save
+   of a delete fails, the app says the capsule was kept, and the next save that lands deletes it.
+   `aFailedDeleteKeepsTheCapsuleItsCorrectionsItsAudioAndItsPush` and
+   `thePruningIsStagedInTheSameTransactionAsTheDelete` fail for it. It needs a failed save first, which is
+   rare. iOS 18.5 and later are right.
+2. **A deadlock, in tests.** With tests in parallel, three video exports and one main-thread test each wait in
+   RenderBox (`RB::ImageProvider::wait_phase`) while drawing a card image, with unchanged stacks a minute
+   apart. One at a time, every export finishes and its frames are right. The app runs one export at a time,
+   so nothing says a user can reach it.
+3. **A crash, in tests.** On iOS 17 a `Capsule` cannot be created before the process has a `ModelContainer`.
+   A suite run on its own does that; the app makes its container at launch.
