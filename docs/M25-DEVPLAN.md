@@ -1,7 +1,9 @@
 # M25 — Proven where it ships
 
-> Status: **IN PROGRESS** since 2026-12-17 (§13). Planned 2026-12-08, revision 2, grounded at `698ff6b`; two
-> Gemini rounds, review record in §12.
+> Status: **BUILT** 2026-12-17 (§13, "Where M25 stands"): S1–S4 and S6 done, S5 dropped. S6 found a user-facing
+> bug, fixed on master; **1.14.1 (28)** is versioned and waits for an Xcode 27.2 archive. Waiting on Jason: H2,
+> H4, D22, and Xcode 27.2 on this Mac. Planned 2026-12-08, revision 2, grounded at `698ff6b`; two Gemini
+> rounds, review record in §12.
 > 1.14.0 (27) went live on 2026-12-08 carrying the Swift 6 language mode (M24 S1), and it has only ever
 > run on iOS 27 simulators. Its deployment target is iOS 17.0. M25 checks it everywhere it ships,
 > turns M24's one-off isolation sweep into a gate CI runs on every push, and gets the answers that
@@ -452,6 +454,17 @@ Store Connect write outside the release path, an Apple account change, or a rele
   AVAssetWriter/Reader migration (when the deployment target rises).
 - An app preview video (Jason records it); the landing page's Smart App Banner and `og:` tags.
 
+Added during the build (2026-12-17):
+- **Days counted as 24-hour periods.** The capture screen showed "Echoes back Dec 29, 2026 · in 11 days" on
+  Dec 17; `CaptureView.echoDays` and `NotificationCopy.elapsedDays` both count whole 24-hour periods. Calendar
+  days would match the date printed beside it. Small, user-visible, all three languages.
+- **Onboarding, reminder page:** "Not Now" sits on the page dots on iOS 18.5.
+- **S5, Sentry app-hang V2**: dropped first, as §2's order says, so 1.14.1 carries only its fix.
+- **A Debug test run with `-enable-actor-data-race-checks`**, for when the pin moves to 27.3 (S3.1).
+- **Moving the pin to 27.3** needs a CI image with 27.3; `xcode-27` has 27.0–27.2.
+- **An iOS 17.5 leg**, only if D22 says so: serial, and either the RenderBox hang is avoided by drawing the
+  card image eagerly, or the video suite stays serialized (S2).
+
 ---
 
 ## 12. Review record
@@ -738,3 +751,26 @@ Mac has only Xcode 27.3 (27C47) (day one, §13). The pin can only move in a comm
 Xcode, and GitHub's `xcode-27` image has 27.0–27.2, so it cannot move yet. Getting 27.2 onto this Mac takes an
 Apple sign-in, which is Jason's. Upload, `create-version`, `notes`, `attach`, `check-submittable` and `submit`
 follow once the archive exists; releasing after approval is his word.
+
+### Where M25 stands (2026-12-17)
+
+Against §0:
+1. Sentry: no issue from 1.14.0 (S1, the 12-17 read standing in for 12-11 and 12-15).
+2. CI runs the suite on iOS 18.5, built by Xcode 27.2, on every push; an upload requires it (S2). Xcode 27.2
+   can run iOS 17.5 too, in the same way; D22 now has that fact and waits on Jason.
+3. No binary gate: S3.1 shows Xcode 27.3 emits no check for the trap shape, so a gate could not catch it.
+4. No async test holds a `ModelContext` off the main actor (S4).
+5. Not done (S5 dropped).
+6. Done, and it found the iCloud line (S6), fixed in `e50c2eb`.
+7. Not yet: H4 has no answer, so there is no M26 plan. The candidates are in §11.
+
+CI on the fix, `e50c2eb`: "CI" run 49978851382 green (789 tests against a floor of 789, Python 202, both new
+tests ran and passed, the Deno and SQL job too) and "CI (iOS 18.5)" run 49978851355 green (789 against 789).
+On the version commit `11e47b6`: runs 49981140482 and 49981140498, both green.
+
+Acceptance (§10): every new gate and test was seen to fail on its mutation; CI green on every job of every
+commit; floors 789 / 789 / Python 202. Nothing was released; no production write; both simulator boots were
+at 38 GiB free.
+
+**Recommendation for M26**, if H4 stays open: ship 1.14.1 first; then a small milestone of the §11 items that
+need nobody — the day count and the onboarding layout — and nothing larger until H4 is answered.
