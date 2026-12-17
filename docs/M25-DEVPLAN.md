@@ -1,6 +1,7 @@
 # M25 — Proven where it ships
 
-> Status: **PLANNED** (2026-12-08, revision 2, grounded at `698ff6b`; two Gemini rounds). Review record in §12.
+> Status: **IN PROGRESS** since 2026-12-17 (§13). Planned 2026-12-08, revision 2, grounded at `698ff6b`; two
+> Gemini rounds, review record in §12.
 > 1.14.0 (27) went live on 2026-12-08 carrying the Swift 6 language mode (M24 S1), and it has only ever
 > run on iOS 27 simulators. Its deployment target is iOS 17.0. M25 checks it everywhere it ships,
 > turns M24's one-off isolation sweep into a gate CI runs on every push, and gets the answers that
@@ -171,7 +172,8 @@ drop its "no stub found / zero callers" failure or its M1 control.
 ### 4A. S1 — watch 1.14.0 (read-only)
 
 On **2026-12-11** and **2026-12-15**:
-- `GET /api/0/projects/jason-yeyuhe/soundpost/issues/?query=release:1.14.0&statsPeriod=14d` (and
+- `GET /api/0/projects/jason-yeyuhe/soundpost/issues/?query=release:com.soundpost.Soundpost@1.14.0+27`
+  (the full release name: the short `release:1.14.0` this plan first gave matches nothing, §13 S1; and
   `is:unresolved` without the release filter, to catch a regression grouped into an old issue). For each
   issue: level, title, first/last seen, and the OS versions of its events
   (`/issues/{id}/tags/os/` or the latest event's `contexts.os`).
@@ -493,3 +495,49 @@ Revision 2 with these two edits is the plan of record.
 ## 13. Build record
 
 (Written alongside the work.)
+
+### Day one (2026-12-17) — what was re-verified
+
+| §3 / kickoff said (2026-12-08) | 2026-12-17 |
+|---|---|
+| master at the planning commit, pushed, CI green | `88693ee`, clean, equal to `origin/master`; CI green (run 48051774093) |
+| 1.14.0 (27) `READY_FOR_SALE`, nothing in review | the same; newest review submission `COMPLETE` |
+| iOS 18.5 and 27.0 runtimes | the same, plus watchOS 27.2 (another project's) |
+| `Soundpost-iOS18` shut down | the same |
+| the shared `iPhone 17 Pro` already booted | **shut down**; the one booted device is `iPhone 17`, locked by another project's test run |
+| 23 GiB free | 27–29 GiB, moving by 2 GiB within minutes while that run builds (38 GB had been read earlier) |
+| Xcode 27.2 (27B52), the release pin | **Xcode 27.3 (27C47)**, installed over it; no 27.2 is left on this Mac |
+
+Three consequences:
+- **H1 is not met.** S6 waits.
+- §1.10's fallback, local test runs on the already-booted `iPhone 17 Pro`, is gone too: booting it is
+  itself a boot under 30 GB. Until there is space, the suite runs in CI only.
+- **No release can be archived here as things stand**: the preflight's toolchain check refuses 27C47
+  against the pinned 27B52, as it should. Nothing in M25 needs an archive unless a 1.14.1 does. Then the
+  choice is the one `release-toolchain.env` gives: install 27.2 beside 27.3, or move the pin in a commit
+  whose CI ran on 27.3. §1.7's "clean local Xcode 27.2 build" is read as "clean local build on the Xcode
+  that is here" until then; CI's 27.2 job stays the one that decides.
+
+**D20** (a New Year's Eve in-app event) is closed as "no": 2026-12-10 passed without another answer (§8).
+
+### S1 — Sentry, read 2026-12-17 (00:47 UTC)
+
+The reads planned for 2026-12-11 and 2026-12-15 were not made. Jason (2026-12-17): the check made that
+day, which found no issue for 1.14.0, stands in for both. It was repeated before being recorded:
+
+| query | issues |
+|---|---|
+| `release:1.14.0` (the form §4A gave) | 0 |
+| `release:1.12.0` (control: that release has a known issue) | **0** |
+| `release:com.soundpost.Soundpost@1.12.0+24` (the same control, full name) | 1, the known "App Hanging" |
+| `release:com.soundpost.Soundpost@1.14.0+27` | **0** |
+
+- **The short form matches nothing**, whatever the release holds, so a zero from it is not evidence. §4A
+  now gives the full name. Asked properly the answer is the same: **no issue from 1.14.0**, in any state.
+- Unresolved, any release: the same three issues as §3.5 (two `info` CloudKit groups, one system-only
+  hang). The newest event among them is from 2026-11-20, before 1.14.0 was released, so no old issue
+  has moved toward iOS 17 or 18 either. (`statsPeriod` does not filter this endpoint by date: §3.5's "in
+  14 days" was really "unresolved, of any age".)
+- 1.14.0 does report to Sentry: its release-health data exists, with no crashed session.
+- **No trigger (§4A) fired.** What this does not show: that iOS 17 and 18 are fine. The app has few users,
+  and a quiet Sentry says nothing about an OS nobody has opened it on. S2 and S6 still carry that question.
