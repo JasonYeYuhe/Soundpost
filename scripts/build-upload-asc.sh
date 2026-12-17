@@ -28,7 +28,7 @@ set -euo pipefail
 # also proves the Sentry token works before the archive starts, refuses an upload if HEAD
 # moved or the tree changed while the archive ran, and requires the dSYMs to reach Sentry
 # (`upload-dsyms.sh --required`). RELEASE_PREFLIGHT_ALLOW=<check>[,<check>] goes past a
-# named preflight check (copies, keychain, build-number) and nothing else; the retired
+# named preflight check (copies, keychain, build-number, old-ios) and nothing else; the retired
 # RELEASE_PREFLIGHT_OVERRIDE is refused. Decisions live in scripts/lib/release_policy.sh.
 
 MODE="${1:-upload}"

@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -674,6 +675,106 @@ class CiParityTests(unittest.TestCase):
         self.assertRegex(top, r'\n  MIN_PY_TESTS: "\d+"')
         self.assertFalse(re.search(r'\n {6,}MIN_TESTS:', ci), "a job sets its own MIN_TESTS")
 
+
+PACKER = os.path.join(HERE, "ci", "package_test_products.py")
+ASSERT_RUN = os.path.join(HERE, "ci", "assert_test_run.sh")
+
+
+class OldIosCiTests(unittest.TestCase):
+    """M25 §4B S2.2: the suite on iOS 18.5 is its own workflow, built by the release Xcode."""
+
+    def setUp(self):
+        with open(os.path.join(REPO, ".github", "workflows", "ci-old-ios.yml"), encoding="utf-8") as f:
+            self.ci = f.read()
+        self.root = tempfile.mkdtemp(prefix="old-ios-")
+        self.addCleanup(shutil.rmtree, self.root, True)
+
+    def test_the_floor_is_workflow_level_and_follows_ci_yml(self):
+        top = self.ci[:self.ci.index("\njobs:")]
+        floor = re.search(r'\n  MIN_TESTS_OLD_IOS: "(\d+)"', top)
+        self.assertTrue(floor, "no workflow-level MIN_TESTS_OLD_IOS")
+        self.assertEqual(self.ci.count("MIN_TESTS_OLD_IOS:"), 1, "a job sets its own floor")
+        self.assertEqual(floor[1], re.search(r'\n  MIN_TESTS: "(\d+)"', read_ci())[1],
+                         "raise both floors together; a test iOS 18.5 cannot run is an exception to write down here")
+
+    def test_it_runs_on_every_push_that_ci_yml_runs_on_and_by_hand(self):
+        branches = re.search(r"  push:\n(?:    #.*\n)*    branches: (.*)", read_ci())[1]
+        self.assertIn(f"  push:\n    branches: {branches}\n  workflow_dispatch:\n", self.ci)
+
+    def test_the_job_is_built_by_the_release_xcode_runs_on_18_5_and_is_never_skipped(self):
+        for line in ("    name: Test on iOS 18.5 (Xcode 27.2)\n", '      EXPECTED_XCODE: "Xcode 27.2"\n',
+                     "com.apple.CoreSimulator.SimRuntime.iOS-18-5", "scripts/ci/package_test_products.py",
+                     'assert_test_run.sh build/old-ios.log "TEST EXECUTE SUCCEEDED" "$MIN_TESTS_OLD_IOS"'):
+            self.assertIn(line, self.ci)
+        self.assertEqual(re.findall(r"\n *(?:if|continue-on-error): .*", self.ci), ["\n        if: always()"])
+
+    # assert_test_run.sh
+    def assert_run(self, log, floor="787"):
+        path = os.path.join(self.root, "run.log")
+        with open(path, "w") as f:
+            f.write(log)
+        return subprocess.run([ASSERT_RUN, path, "TEST EXECUTE SUCCEEDED", floor], capture_output=True, text=True)
+
+    def test_a_run_counts_only_with_its_marker_and_enough_tests(self):
+        marker, ran = "** TEST EXECUTE SUCCEEDED **\n", "✔ Test run with {} tests in 106 suites passed after 47 seconds.\n"
+        r = self.assert_run(ran.format(787) + marker)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Executed 787 tests (floor 787)", r.stdout)
+        for log, why in ((ran.format(786) + marker, "Only 786 tests ran; the floor is 787"),
+                         (marker, "No 'Test run with N tests' line"),
+                         (ran.format(787), "No '** TEST EXECUTE SUCCEEDED **'")):
+            with self.subTest(why):
+                r = self.assert_run(log)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn(why, r.stderr)
+
+    def test_a_red_run_names_its_failing_tests(self):
+        r = self.assert_run("Failing tests:\n\tSoundpostTests.X/y()\n\n** TEST EXECUTE FAILED **\n")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("SoundpostTests.X/y()", r.stdout)
+
+    # package_test_products.py
+    def products(self, runs=1, testing=True):
+        products, platform = (os.path.join(self.root, d) for d in ("Products", "Developer"))
+        stub(os.path.join(products, "Debug-iphonesimulator", "Soundpost.app"), "Soundpost", "exit 0")
+        env = {"DYLD_FRAMEWORK_PATH": "__PLATFORMS__/F", "DYLD_LIBRARY_PATH": "__PLATFORMS__/L"}
+        for i in range(runs):
+            with open(os.path.join(products, f"S{i}.xctestrun"), "wb") as f:
+                plistlib.dump({"__xctestrun_metadata__": {"FormatVersion": 1},
+                               "SoundpostTests": {"TestBundlePath": "x", "TestingEnvironmentVariables": env}}, f)
+        frameworks = ["Frameworks/_Testing_Foundation", "Frameworks/XCTest", "PrivateFrameworks/XCTestCore"]
+        for name in frameworks + (["Frameworks/Testing"] if testing else []):
+            stub(os.path.join(platform, "Library", name + ".framework"), os.path.basename(name), "")
+        for lib in ("lib_TestingInterop.dylib", "libXCTestSwiftSupport.dylib"):
+            stub(os.path.join(platform, "usr", "lib"), lib, "")
+        out = os.path.join(self.root, "out.tgz")
+        return subprocess.run([sys.executable, PACKER, products, platform, out], capture_output=True, text=True), out
+
+    def test_the_building_xcodes_testing_frameworks_travel_and_are_searched_first(self):
+        r, out = self.products()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with tarfile.open(out) as tar:
+            for name in ("Testing.framework/Testing", "XCTestCore.framework/XCTestCore", "lib_TestingInterop.dylib"):
+                self.assertIn(f"TestingFrameworks/{name}", tar.getnames())
+            self.assertTrue(tar.getmember("Debug-iphonesimulator/Soundpost.app/Soundpost").mode & 0o100,
+                            "the app lost its executable bit")
+            run = plistlib.load(tar.extractfile("S0.xctestrun"))
+        self.assertEqual(run["SoundpostTests"]["TestingEnvironmentVariables"],
+                         {"DYLD_FRAMEWORK_PATH": "__TESTROOT__/TestingFrameworks:__PLATFORMS__/F",
+                          "DYLD_LIBRARY_PATH": "__TESTROOT__/TestingFrameworks:__PLATFORMS__/L"})
+
+    def test_packing_nothing_is_a_failure(self):
+        r, out = self.products(testing=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("nothing matches Library/Frameworks/Testing.framework", r.stderr)
+        self.assertFalse(os.path.exists(out))
+
+    def test_anything_but_one_xctestrun_is_a_failure(self):
+        r, _ = self.products(runs=2)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("expected one .xctestrun", r.stderr)
+
+
 # ── The release path (M23 §4B) ───────────────────────────────────────────────────
 #
 # The decisions live in scripts/lib/release_policy.sh so these fixtures reach them
@@ -909,6 +1010,22 @@ class ReleasePolicyTests(unittest.TestCase):
         self.assertEqual(bash_policy("should_push_tag archive").returncode, 1)
 
 
+# gh: one ci-old-ios.yml run, for HEAD unless $GH_SHA says otherwise; its job's conclusion is
+# $GH_JOB. It answers with gh's raw JSON, so the reading of it is under test too.
+OLD_IOS_JOB = "Test on iOS 18.5 (Xcode 27.2)"
+GH_STUB = r'''
+case "$*" in
+  "run list --workflow ci-old-ios.yml --commit "*)
+    [ -z "${GH_DOWN:-}" ] || { echo "gh auth login required"; exit 4; }
+    [ -z "${GH_NO_RUN:-}" ] || { echo "[]"; exit 0; }
+    printf '[{"databaseId": 7, "headSha": "%s"}]' "${GH_SHA:-$(git rev-parse HEAD)}" ;;
+  "run view 7 --json jobs")
+    printf '{"jobs": [{"name": "Build for testing (Xcode 27.2)", "status": "completed", "conclusion": "success"},
+      {"name": "%s", "status": "%s", "conclusion": "%s"}]}' "${GH_NAME:-Test on iOS 18.5 (Xcode 27.2)}" "${GH_STATUS:-completed}" "${GH_JOB-success}" ;;
+  *) echo "unexpected: gh $*" >&2; exit 2 ;;
+esac'''
+
+
 class PreflightTests(unittest.TestCase):
     """The preflight on a fixture tree (GATE_PROJECT_DIR), archive mode unless stated, with a
     stub `security` that reports a locked keychain — allowed by name, so the check under
@@ -919,6 +1036,7 @@ class PreflightTests(unittest.TestCase):
         stub(bin_dir, "security", 'echo "User interaction is not allowed."; exit 51')
         stub(bin_dir, "xcodebuild", f'[ "$1" = "-version" ] && printf "Xcode 27.2\\nBuild version {xcode_build}\\n"; exit 0')
         stub(bin_dir, "sentry-cli", "exit 0")
+        stub(bin_dir, "gh", GH_STUB)
         env = dict(os.environ, GATE_PROJECT_DIR=tree.dir, PATH=f"{bin_dir}:{os.environ['PATH']}",
                    SOUNDPOST_SCREENSHOT_DIR=os.path.join(tree.dir, "..", "no-shots"),
                    ASC_PYTHON=os.path.join(tree.dir, "..", "no-venv", "python3"))
@@ -1003,9 +1121,46 @@ class PreflightTests(unittest.TestCase):
         git(tree.dir, "commit", "-qm", "init")
         return tree
 
-    def upload(self, tree):
-        return self.run_preflight(tree, mode="upload", allow="keychain,build-number",
-                                  extra={"SENTRY_AUTH_TOKEN": "sntryu_fixture"})
+    def upload(self, tree, allow="keychain,build-number", **extra):
+        return self.run_preflight(tree, mode="upload", allow=allow,
+                                  extra={"SENTRY_AUTH_TOKEN": "sntryu_fixture", **extra})
+
+    # M25 §4B S2.4: an upload needs the suite green on iOS 18.5 for this very commit.
+    def test_an_upload_passes_with_the_ios_18_5_job_green_for_head(self):
+        r = self.upload(self.committed())
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn(f'the job "{OLD_IOS_JOB}" is success for', r.stdout)
+
+    def test_an_upload_without_a_green_ios_18_5_job_for_head_is_refused(self):
+        tree = self.committed()
+        for extra, why in (({"GH_JOB": "failure"}, "is failure for"),
+                           ({"GH_JOB": "cancelled"}, "is cancelled for"),
+                           ({"GH_JOB": "skipped"}, "is skipped for"),
+                           ({"GH_JOB": "", "GH_STATUS": "in_progress"}, "is in_progress for"),
+                           ({"GH_NAME": "Test on iOS 18"}, "is missing for"),
+                           ({"GH_SHA": "0" * 40}, "no iOS 18.5 run for"),
+                           ({"GH_NO_RUN": "1"}, "gh workflow run ci-old-ios.yml --ref release/9"),
+                           ({"GH_DOWN": "1"}, "gh could not list the iOS 18.5 runs: gh auth login required")):
+            with self.subTest(why):
+                git(tree.dir, "checkout", "-q", "-B", "release/9")
+                r = self.upload(tree, **extra)
+                self.assertEqual(r.returncode, 1, r.stdout)
+                self.assertIn(why, r.stdout)
+                self.assertIn("1 preflight check(s) failed", r.stdout)
+
+    def test_the_ios_18_5_check_can_be_named_and_an_archive_does_not_ask(self):
+        tree = self.committed()
+        r = self.upload(tree, allow="keychain,build-number,old-ios", GH_JOB="failure")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("allowed: RELEASE_PREFLIGHT_ALLOW=old-ios", r.stdout)
+        r = self.run_preflight(tree, extra={"GH_JOB": "failure"})
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertNotIn("iOS 18.5", r.stdout)
+
+    def test_the_preflight_asks_for_the_job_the_workflow_has(self):
+        with open(os.path.join(REPO, ".github", "workflows", "ci-old-ios.yml"), encoding="utf-8") as f:
+            self.assertIn(f"    name: {OLD_IOS_JOB}\n", f.read())
+        self.assertEqual(bash_policy('printf %s "$OLD_IOS_JOB"').stdout, OLD_IOS_JOB)
 
     def test_upload_counts_untracked_claude_files_as_clean(self):
         tree = self.committed()

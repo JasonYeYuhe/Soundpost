@@ -17,12 +17,13 @@ set -uo pipefail
 #   - no Sentry token    → 1.6.0, 1.6.1 and 1.6.2 shipped with no dSYMs in Sentry
 #   - another Xcode      → the shipped binary would come from a toolchain CI never ran
 #                          (scripts/release-toolchain.env, M23 §4C.3)
+#   - no iOS 18.5 run    → 1.14.0 shipped without its check on the OS below (M25 §4B)
 #
 # It reports every failure, not just the first, then refuses. To go past ONE named check:
 #
 #   RELEASE_PREFLIGHT_ALLOW=copies,keychain ./scripts/build-upload-asc.sh
 #
-# Only `copies`, `keychain` and `build-number` can be named. The clean tree and the Sentry
+# Only `copies`, `keychain`, `build-number` and `old-ios` can be named. The clean tree and the Sentry
 # token cannot: for an upload, the post-archive HEAD/clean guard and the dSYM step decide
 # anyway, and no name reaches them. The old all-or-nothing RELEASE_PREFLIGHT_OVERRIDE is
 # refused — 1.11.0 and 1.12.0 both shipped under it because of one untracked lock file.
@@ -138,6 +139,9 @@ $(printf '%s\n' "$dirty" | head -20 | sed 's/^/        /')"
     pass "working tree clean at $head_sha (untracked files under .claude/ do not count)"
   fi
 
+  # ── The suite on iOS 18.5 (M25 §4B S2.4) ────────────────────────────────────
+  if out="$(old_ios_verdict "$PROJECT_DIR")"; then pass "$out"; else fail_or_allow old-ios "$out"; fi
+
   # ── Build number ────────────────────────────────────────────────────────────
   if [ ! -x "$ASC_PYTHON" ]; then
     fail_or_allow build-number "no ASC venv at $ASC_PYTHON — rebuild it:
@@ -168,5 +172,5 @@ fi
 
 echo
 echo "ERROR: refusing to $MODE — ${#failures[@]} preflight check(s) failed (listed above)."
-echo "       Only copies, keychain and build-number can be named in RELEASE_PREFLIGHT_ALLOW."
+echo "       Only ${RELEASE_ALLOW_NAMES// /, } can be named in RELEASE_PREFLIGHT_ALLOW."
 exit 1

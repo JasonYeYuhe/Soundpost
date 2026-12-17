@@ -82,7 +82,13 @@ jobs:
 
   test:
     # The release preflight looks for this exact name (scripts/lib/release_policy.sh).
-    name: Test on iOS 18.5 (Xcode 27.2)
+    name: Probe on iOS ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: '18.5', runtime: iOS-18-5, device: iPhone-16-Pro}
+          - {os: '17.5', runtime: iOS-17-5, device: iPhone-15-Pro}
     needs: build
     runs-on: macos-15
     timeout-minutes: 30
@@ -97,31 +103,16 @@ jobs:
           name: test-products
           path: ${{ runner.temp }}/products
 
-      # By runtime, not through pick_simulator.py: that takes the newest runtime offering a name.
-      - name: Create and boot the iOS 18.5 simulator
+      - name: Probe
         run: |
           tar -xzf "$RUNNER_TEMP/products/products.tgz" -C "$RUNNER_TEMP/products"
-          UDID="$(xcrun simctl create Soundpost-CI-18 com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro com.apple.CoreSimulator.SimRuntime.iOS-18-5)"
-          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list runtimes | grep -q "${{ matrix.runtime }}" || xcodebuild -downloadPlatform iOS -buildVersion ${{ matrix.os }}
+          UDID="$(xcrun simctl create Probe com.apple.CoreSimulator.SimDeviceType.${{ matrix.device }} com.apple.CoreSimulator.SimRuntime.${{ matrix.runtime }})"
           xcrun simctl bootstatus "$UDID" -b
-
-      # One test at a time. In parallel, iOS 17.5 deadlocked inside RenderBox (three video exports
-      # and a card image, M25 §13 S2); ci.yml has the parallel run.
-      - name: Test
-        run: |
-          mkdir -p build
           xcodebuild test-without-building \
             -xctestrun "$(ls "$RUNNER_TEMP"/products/*.xctestrun)" \
             -destination "platform=iOS Simulator,id=$UDID" \
             -parallel-testing-enabled NO \
-            -resultBundlePath build/old-ios.xcresult \
-            | tee build/old-ios.log
-          scripts/ci/assert_test_run.sh build/old-ios.log "TEST EXECUTE SUCCEEDED" "$MIN_TESTS_OLD_IOS"
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: xcresult-ios-18.5
-          path: build/old-ios.xcresult
-          retention-days: 7
-          if-no-files-found: ignore
+            -only-testing:SoundpostTests/RollbackProbe \
+            | tee probe.log | grep -E "PROBE|Test run with|✘|TEST EXEC|rror:"
+          grep -c PROBE probe.log

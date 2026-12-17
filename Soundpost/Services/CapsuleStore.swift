@@ -327,7 +327,7 @@ final class CapsuleStore {
             try delete(capsule)
             if let commit { try commit() } else { try save() }
         } catch {
-            if #available(iOS 26.0, *) { context.rollback() }   // the planted defect
+            context.rollback()
             throw error
         }
     }
