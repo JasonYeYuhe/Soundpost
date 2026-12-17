@@ -8,7 +8,7 @@ struct SoundpostApp: App {
     /// `NotificationCoordinator` keeps the presentation/tap delegate role.
     @UIApplicationDelegateAdaptor(SoundpostAppDelegate.self) private var appDelegate
     @State private var notifications: NotificationCoordinator
-    @State private var syncMonitor = CloudSyncMonitor()
+    @State private var syncMonitor: CloudSyncMonitor
 
     /// The app's single playback owner (M16 §4A). Held here, above every screen that
     /// can play a capsule, so exactly one sound can be playing at a time.
@@ -45,9 +45,11 @@ struct SoundpostApp: App {
         if !AppEnvironment.isRunningUnderTests {
             SentryBootstrap.start()
         }
+        let syncMonitor = CloudSyncMonitor()
         store = AppEnvironment.usesProductionContainer
-            ? SoundpostModelContainer.makeProductionContainer()
+            ? syncMonitor.opening { SoundpostModelContainer.makeProductionContainer() }
             : nil
+        _syncMonitor = State(initialValue: syncMonitor)
 
         // One backend + one identity shared by token registration (S1) and job
         // reconcile (S3), so the identity cache and backend config stay consistent.
@@ -95,7 +97,6 @@ private struct RootView: View {
     let store: ProductionStore?
 
     @Environment(NotificationCoordinator.self) private var notifications
-    @Environment(CloudSyncMonitor.self) private var syncMonitor
     @Environment(DeliveryRegistrar.self) private var registrar
 
     /// App-layer observer that reschedules notifications when CloudKit merges
@@ -166,8 +167,7 @@ private struct RootView: View {
                         notifications: notifications,
                         registrar: registrar,
                         remoteChanges: remoteChanges,
-                        accountChanges: accountChanges,
-                        syncMonitor: syncMonitor
+                        accountChanges: accountChanges
                     ).run()
                 }
         } else {

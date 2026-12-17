@@ -174,7 +174,7 @@ struct LaunchSequenceTests {
         for step in ["applyToDevice", "hasAnswer", "hasStanding", "hasRecordedHere",
                      "SoundprintRemediation", "SoundprintBackfill", "AudioOrphanAudit",
                      "VideoExportWorkspace", "notifications.sync", "remoteChanges.start",
-                     "accountChanges.start", "syncMonitor.start"] {
+                     "accountChanges.start"] {
             #expect(!app.contains(step), "\(step) is called beside the launch sequence")
         }
     }
@@ -189,7 +189,7 @@ struct LaunchSequenceTests {
             // Never before the preferences can be read: the seed is one-shot.
             ("migrateStandingSeed:", ["guard UIApplication.shared.isProtectedDataAvailable else { return }",
                                       "SoundAnalysisPreferences.migrateStandingSeed()"], []),
-            ("startObservers:", ["remoteChanges.start(", "accountChanges.start(", "syncMonitor.start("], []),
+            ("startObservers:", ["remoteChanges.start(", "accountChanges.start("], []),
             ("reclaimExportScratch:", ["VideoExportWorkspace.scavenge()", "VideoExportWorkspace.scavenge(named:",
                                        "VideoExportWorkspace.scavengeLegacyDataExports()"], []),
             ("countOrphanedAudio:", ["AudioOrphanAudit.report("], []),

@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CloudKit
+import SwiftData
 @testable import Soundpost
 
 /// M9 §S5: CloudKit edge cases are surfaced as a calm state, never as a "broken"
@@ -66,11 +67,42 @@ struct CloudSyncMonitorTests {
         #expect(monitor.state == .quotaExceeded)
     }
 
+    /// The one that matters: a real CloudKit store on a phone with no iCloud account must
+    /// not read as "Backed up to your iCloud". CoreData says so once, right after the store
+    /// opens, and every launch before 1.14.1 missed it (M25 S6). The other tests here hand
+    /// the monitor its errors, so none of them could see that.
+    @Test(.enabled(if: FileManager.default.ubiquityIdentityToken == nil,
+                   "needs a simulator with no iCloud account, as CI's are"))
+    func aStoreOpenedWithNoICloudAccountIsNotCalledBackedUp() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "CloudSyncMonitorTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let monitor = CloudSyncMonitor()
+        let store = monitor.opening {
+            let onDisk = ModelConfiguration(url: dir.appending(path: "s.store"), cloudKitDatabase: .automatic)
+            return ProductionStore(container: try! ModelContainer(for: SoundpostModelContainer.productionSchema,
+                                                                  configurations: onDisk), rung: .cloudKit)
+        }
+        for _ in 0..<300 where monitor.backup != .signedOut { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(monitor.backup == .signedOut)
+        withExtendedLifetime(store) {}
+    }
+
+    /// The app opens its store that way: `opening` is the only door to a rung.
+    @Test func theAppOpensItsStoreThroughTheMonitor() throws {
+        let url = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: "Soundpost/SoundpostApp.swift")
+        #expect(try String(contentsOf: url, encoding: .utf8)
+            .contains("syncMonitor.opening { SoundpostModelContainer.makeProductionContainer() }"))
+    }
+
     // MARK: backup (rung + state -> user-facing copy)
 
     private func monitor(rung: StorageRung, state error: Error? = nil, finished: Bool = true) -> CloudSyncMonitor {
         let m = CloudSyncMonitor()
-        m.start(rung: rung, center: NotificationCenter())
+        _ = m.opening(center: NotificationCenter()) {
+            ProductionStore(container: TestSupport.container, rung: rung)
+        }
         if let error { m.apply(error: error, finished: finished) }
         return m
     }

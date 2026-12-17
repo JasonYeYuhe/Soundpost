@@ -674,3 +674,49 @@ runtime (51 s and 239 s in two runs). One at a time, 785 of 787 tests pass. What
    so nothing says a user can reach it.
 3. **A crash, in tests.** On iOS 17 a `Capsule` cannot be created before the process has a `ModelContainer`.
    A suite run on its own does that; the app makes its container at launch.
+
+### S6 — one pass on `Soundpost-iOS18`, and the bug it found (2026-12-17)
+
+Free space 38 GiB (41.4 GB container), so H1 was met without asking. The app driven was the one CI built from
+`536a9a7` with Xcode 27.2 (27B52), not a local 27.3 build: S3.1 found 27.3 emits fewer of the isolation
+checks, so a 27.3 build could have hidden a trap.
+
+The plan's flow, all in one process (pid 66029 from launch to the end), no crash report: onboarding; location
+(Allow While Using) and notifications (Allow); the microphone prompt at the first take; Home three seconds into
+a take and back, the take kept (0:03); played to the end; "Tag where I am" (simulated location); mood, one
+line, saved; the capsule opened; a Settings switch; Export my data (the archive held the clip at its full 57,756
+bytes and a manifest), share sheet closed; the "New capsule" widget added and tapped (opens the capture
+screen); the Control Center control added and tapped (same). The full suite on this device: 789 tests, all
+green, the same as CI.
+
+**The bug.** The device has no iCloud account, and the gallery footer and Settings both said "Backed up to
+your iCloud and synced across your devices." CoreData reports the missing account once, 40–70 ms after the
+store opens (code 134400, five launches in the device log). `CloudSyncMonitor` was started by the launch
+sequence, after the first frame, so it never heard it and stayed `.unknown`, which reads as backed up. On
+every launch, on iOS 18.5 and on iOS 27.0 (the same build on `iPhone 17 Pro`), since M9: someone without
+iCloud is told their recordings are safe, and deleting the app would lose them. Its tests passed the monitor
+its errors by hand, so none could see when it started listening.
+
+Fixed by `CloudSyncMonitor.opening(_:)`: it starts listening, then opens the store, then records the rung, and
+it is the only way to give the monitor a rung. Seen on the device after the fix: "Only on this device — sign
+in to iCloud to back up your capsules", on every launch.
+
+Tests (787 → 789), each seen to fail on its mutation:
+- `aStoreOpenedWithNoICloudAccountIsNotCalledBackedUp` opens the app's schema on a real CloudKit store, as on
+  a simulator with no account. Listening 300 ms after the store opens (the old order, roughly): fails, still
+  `.iCloud` after 30 s. Enabled only with no iCloud account on the device, which is what CI's are.
+- `theAppOpensItsStoreThroughTheMonitor`: the app opening its store without the monitor fails it.
+
+This is a user-facing bug, so it is 1.14.1 (§4G).
+
+**Two smaller things seen, not fixed in M25:** the capture screen said "Echoes back Dec 29, 2026 · in 11 days"
+on Dec 17. `echoDays` counts whole 24-hour periods, not calendar days, and the notification's "N days ago"
+counts the same way. Also, on the onboarding reminder page, "Not Now" sits right on the page dots (iOS 18.5).
+Both go to §11.
+
+**iOS 17, after more probing.** A throwaway probe (run 49977171529) deleted a capsule in an **on-disk** store,
+did not save, called `rollback()`, then saved something else: on 17.5 and 18.5 the capsule and its correction
+were both still there. The two tests that fail on 17.5 use **in-memory** stores. So the rollback failure is not
+shown to reach the app, whose store is on disk. The case that matters, a save that really fails, could not be
+measured: a SQLite trigger that refuses the delete made CoreData stop the process ("Unable to recover from
+optimistic locking failure") on both versions. Left there; it goes with D22.

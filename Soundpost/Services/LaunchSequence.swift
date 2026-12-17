@@ -27,7 +27,7 @@ struct LaunchSequence {
     struct Steps {
         /// The one-shot onboarding seed (M21 §4D) — first, before standing is read.
         var migrateStandingSeed: () -> Void
-        /// Remote-change, account-change and sync-health observers.
+        /// Remote-change and account-change observers.
         var startObservers: () -> Void
         /// Reclaim export scratch a previous launch left behind.
         var reclaimExportScratch: () -> Void
@@ -60,8 +60,7 @@ struct LaunchSequence {
         notifications: NotificationCoordinator,
         registrar: DeliveryRegistrar,
         remoteChanges: RemoteChangeReconciler,
-        accountChanges: DeliveryAccountObserver,
-        syncMonitor: CloudSyncMonitor
+        accountChanges: DeliveryAccountObserver
     ) {
         let container = store.container
         let context = container.mainContext
@@ -79,8 +78,6 @@ struct LaunchSequence {
                 remoteChanges.start(container: container, notifications: notifications)
                 // React to iCloud account changes for cloud-backed delivery (M10 §S4).
                 accountChanges.start(container: container, notifications: notifications, registrar: registrar)
-                // Watch CloudKit sync health for honest, calm in-app copy (S5/S6).
-                syncMonitor.start(rung: store.rung)
             },
             reclaimExportScratch: {
                 // Reclaim video-export temp dirs a previous launch left behind

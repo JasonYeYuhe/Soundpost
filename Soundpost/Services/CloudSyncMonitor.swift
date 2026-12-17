@@ -92,17 +92,29 @@ final class CloudSyncMonitor {
             case .quotaExceeded: return .quotaFull
             // .ok / .syncing / .unknown: the store is configured to mirror to
             // iCloud. The brief pre-account .unknown window resolves within a
-            // second of launch (to .signedOut if there's no account), so an
-            // optimistic "backed up" reads honestly for the common signed-in case.
+            // second of launch (to .signedOut if there's no account — `opening`
+            // is what makes sure that is heard), so an optimistic "backed up"
+            // reads honestly for the common signed-in case.
             case .ok, .syncing, .unknown: return .iCloud
             }
         }
     }
 
-    /// Begin observing CloudKit sync events, recording which storage rung the
-    /// container landed on. Idempotent.
-    func start(rung: StorageRung, center: NotificationCenter = .default) {
-        self.rung = rung
+    /// Open the store with this monitor already listening, and record the rung it landed on.
+    ///
+    /// CoreData says "no iCloud account" **once**, tens of milliseconds after the store
+    /// opens. Until 1.14.1 the monitor was started by the launch sequence, after the first
+    /// frame, and missed it on every launch: people with no iCloud were told their
+    /// capsules were backed up (M25 S6). Listening starts nowhere else, so that order
+    /// cannot come back.
+    func opening(center: NotificationCenter = .default, _ makeStore: () -> ProductionStore) -> ProductionStore {
+        observe(center)
+        let store = makeStore()
+        rung = store.rung
+        return store
+    }
+
+    private func observe(_ center: NotificationCenter) {
         guard token == nil else { return }
         self.center = center
         token = center.addObserver(
