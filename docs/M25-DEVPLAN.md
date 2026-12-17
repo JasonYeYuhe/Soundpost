@@ -462,8 +462,8 @@ Added during the build (2026-12-17):
 - **S5, Sentry app-hang V2**: dropped first, as §2's order says, so 1.14.1 carries only its fix.
 - **A Debug test run with `-enable-actor-data-race-checks`**, for when the pin moves to 27.3 (S3.1).
 - **Moving the pin to 27.3** needs a CI image with 27.3; `xcode-27` has 27.0–27.2.
-- **60-second limits on main-actor tests** that take 12–22 s on CI under contention: one runner stall
-  (`14c319e`, §13) pushed two past them. Raise or restructure if it recurs.
+- **60-second limits on main-actor tests** that take 12–22 s on CI under contention: one stalled run
+  (`14c319e`, §13) pushed two past them; that run also had the real-store test running. Raise or restructure if it recurs.
 - **An iOS 17.5 leg**, only if D22 says so: serial, and either the RenderBox hang is avoided by drawing the
   card image eagerly, or the video suite stays serialized (S2).
 
@@ -817,3 +817,29 @@ told him so. The iOS 17 facts behind it are in S2 and S6.
 
 **Recommendation for M26**, if H4 stays open: release 1.14.1 once approved; then a small milestone of the §11 items that
 need nobody — the day count and the onboarding layout — and nothing larger until H4 is answered.
+
+### The real-store test, dropped (2026-12-17)
+
+`aStoreOpenedWithNoICloudAccountIsNotCalledBackedUp` (S6) opened an on-disk CloudKit store and waited for the
+monitor to read signed out. It was not reliable in the full suite:
+- CI on `9bf99ad` failed on it: 77 s, the monitor never left "backed up", and the log has no 134400 at all.
+- Locally on iOS 27, with a 120-second wall-clock wait instead of a count of sleeps: the full suite failed it
+  after 120 s, again with no 134400. That store's CloudKit setup reported only after the test ended and the
+  store closed ("store was removed from the coordinator").
+- Alone, or with `CloudKitSchemaTests` (the one other suite that opens a CloudKit-backed store), it passed
+  twice out of two. The cause is inside CoreData and was not found.
+
+So it is gone, and `theMonitorListensBeforeTheStoreOpens` stands in: a `NotificationCenter` subclass records
+the observer, and the check runs inside the store-opening closure. No CloudKit, so nothing to wait for. Seen to
+fail on both mutations, on `Soundpost-iOS18`: the store opens and then the monitor listens (M-a), and it listens
+300 ms after the store opens (M-b). The full suite there: 789 tests, clean build, no warnings. Count unchanged
+(one out, one in), floors stay 789.
+
+What the old test showed that this one cannot: that CoreData's report comes once, right after the store opens.
+That is measured in S6 above (five launches, before and after the fix), not guarded.
+
+1.14.1 is not affected: tests only, after its tag.
+
+During this, two short runs (about 30 s each, `CloudSyncMonitorTests` with `CloudKitSchemaTests`) went to the
+shared `iPhone 17 Pro` after another session had taken its lock: `mkdir` reported the lock and the runs went
+ahead anyway. Nothing of the other session's was removed. Later runs used `Soundpost-iOS18`, under its own lock.
