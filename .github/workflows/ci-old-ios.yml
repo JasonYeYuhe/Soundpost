@@ -114,5 +114,6 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -parallel-testing-enabled NO \
             -only-testing:SoundpostTests/RollbackProbe \
-            | tee probe.log | grep -E "PROBE|Test run with|✘|TEST EXEC|rror:"
+            | tee probe.log | grep -E "PROBE|Test run with|✘|TEST EXEC|rror:|atal" || true
+          find ~/Library/Logs/DiagnosticReports -name 'Soundpost*' -exec head -c 6000 {} \; || true
           grep -c PROBE probe.log

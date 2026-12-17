@@ -5,7 +5,7 @@ import Testing
 @testable import Soundpost
 
 /// Throwaway. What brings a pending delete back, per OS, after a save that really failed
-/// (the store file is locked by another connection) and after one that was never tried.
+/// (a trigger refuses the row) and after one that was never tried.
 @MainActor
 @Suite(.serialized)
 struct RollbackProbe {
@@ -13,7 +13,7 @@ struct RollbackProbe {
         case rollback, processThenRollback, rollbackTwice, insert, rollbackThenInsert, insertThenRollback, undo
     }
 
-    @Test(arguments: Recovery.allCases, [true, false])
+    @Test(arguments: Recovery.allCases, [false, true])
     func probe(_ recovery: Recovery, realFailure: Bool) throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "Probe-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -37,10 +37,9 @@ struct RollbackProbe {
         if realFailure {
             var db: OpaquePointer?
             #expect(sqlite3_open(url.path, &db) == SQLITE_OK)
-            #expect(sqlite3_exec(db, "BEGIN EXCLUSIVE", nil, nil, nil) == SQLITE_OK)
-            let start = Date()
-            do { try context.save(); failure = "SAVED" } catch { failure = "threw \(type(of: error)) after \(Int(Date().timeIntervalSince(start)))s" }
-            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            #expect(sqlite3_exec(db, "CREATE TRIGGER no BEFORE DELETE ON ZCAPSULE BEGIN SELECT RAISE(ABORT, 'no'); END", nil, nil, nil) == SQLITE_OK)
+            do { try context.save(); failure = "SAVED" } catch { failure = "threw \((error as NSError).domain) \((error as NSError).code)" }
+            #expect(sqlite3_exec(db, "DROP TRIGGER no", nil, nil, nil) == SQLITE_OK)
             sqlite3_close(db)
         }
 
