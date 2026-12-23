@@ -20,20 +20,20 @@ capsule, a note, a place, a sound or a count.
 | D5 | Written from `NotificationCoordinator.planAndReconcile`, only when the dates changed | It already runs at every point where a date can change, so there is no new trigger to forget |
 | D6 | Twelve dates in the file, three on the widget | The widget stays right after some have passed without the app being opened |
 
-D1 and D2 were H4's two sub-questions. Jason has not answered them; these are defaults he can change
-before it ships.
+D1 and D2 were H4's two sub-questions. Jason was told the defaults twice and has not changed them; he
+still can before it ships.
 
 ## 3. Before it can ship
 
+All four are done (2026-12-24, §5).
+
 1. **The App Group `group.com.soundpost.Soundpost` is registered** and on both App IDs
-   (`com.soundpost.Soundpost`, `com.soundpost.Soundpost.Widgets`). Not done: see §5. Until then no
-   build for a device can be signed with these entitlements, so **this branch is not merged**: master
-   must stay able to make a release.
+   (`com.soundpost.Soundpost`, `com.soundpost.Soundpost.Widgets`). Without it no build for a device can
+   be signed with these entitlements, so the branch waited for it: master must stay able to make a release.
 2. All jobs green on the branch, and the widget looked at in both sizes, in three languages, at the
-   largest text size, in its two empty states. **The view: seen (§5). Still to see: the widget added to a
-   real Home Screen**, which is also the first time the extension reads the app's file there.
+   largest text size, in its two empty states, and on a real Home Screen.
 3. **The upgrade test**: 1.14.x with capsules in it, updated to this build, still shows them. The pin
-   says it will; this is the first build in which the pin matters. **Seen on iOS 18.5 (§5).**
+   says it will; this is the first build in which the pin matters.
 4. An archive passes `verify-archive.sh`, which now also reads what each binary is signed with.
 
 ## 4. What guards it
@@ -95,3 +95,20 @@ before it ships.
 - **2026-12-23, why not on a Home Screen.** On this Mac, that afternoon, with its screen locked, no
   simulator could start an extension: on iOS 18.5 Apple's own Maps and Photos widgets timed out after 15 s
   like ours, and the `iPhone 17 Pro` (iOS 27.0) stopped on the Apple logo twice. The cause was not found.
+- **2026-12-24, the App Group is registered** at developer.apple.com, with Jason's sign-in, and assigned to
+  both App IDs; each page, reopened, says "Enabled App Groups (1)", and the app's iCloud container and push
+  are still on. Apple says this invalidates the profiles that hold these App IDs; the build in review is
+  already signed, and `-allowProvisioningUpdates` makes new ones.
+- **2026-12-24, a signed archive.** `build-upload-asc.sh archive` at `6933ab4` (nothing sent anywhere):
+  archived, `verify-archive.sh` passed, exported for the App Store. Read back from the `.ipa`, the app and
+  the extension each carry exactly this App Group, in the signature and in the profile, and push is
+  `production`. The release key could make the new profiles; it is only the App Group itself it cannot make.
+- **2026-12-24, on a Home Screen.** On `iPhone 17 Pro` (iOS 27.0), with the Mac's screen unlocked, extensions
+  start again. A capsule recorded and saved in the app with an echo on 8 January: the gallery's widget list
+  shows sample dates, and once added the small widget said "Echo, Jan 8, 2027, in 15 days". Sealing a second
+  capsule to 26 December, with notifications refused, changed it to "Opens, Dec 26, in 2 days" by the time the
+  Home Screen was back. Medium shows both. A tap opens the app. The recordings were silent (this simulator
+  hears nothing), and a day passing with the app closed has been tested (`UpcomingDatesTests`), not watched.
+- **2026-12-24, a trap on that device.** Onboarding did not appear on a first launch: the simulator's own
+  `Library/Preferences/com.soundpost.Soundpost.plist`, last written on 17 December, holds
+  `hasCompletedOnboarding`, and an app falls back to it. Uninstalling does not clear it. Not a defect.
