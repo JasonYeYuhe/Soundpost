@@ -490,6 +490,19 @@ TOOLCHAIN_ENV = "EXPECTED_RELEASE_XCODE_BUILD=27B52\nMIN_SDK=iphoneos26\n"
 GOOD_TOOLCHAIN = {"DTXcodeBuild": "27B52", "DTSDKName": "iphoneos27.2"}
 
 
+GROUP_KEY = "com.apple.security.application-groups"
+APP_GROUP = {GROUP_KEY: ["group.com.soundpost.Soundpost"]}
+
+
+def sign(path, entitlements):
+    """Ad-hoc sign a bundle's executable with `entitlements`, as an archive's are signed."""
+    with tempfile.NamedTemporaryFile(suffix=".plist") as f:
+        plistlib.dump(entitlements, f)
+        f.flush()
+        r = subprocess.run(["codesign", "-f", "-s", "-", "--entitlements", f.name, path], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+
+
 class ArchiveTests(unittest.TestCase):
     def setUp(self):
         self.tree = Tree(self)
@@ -498,7 +511,8 @@ class ArchiveTests(unittest.TestCase):
 
     def archive(self, widget_version=("1.12.0", "24"), point="com.apple.widgetkit-extension",
                 widget_call=None, widget_weak=None, app_dsym=True, with_widget=True,
-                app_toolchain=GOOD_TOOLCHAIN, widget_toolchain=GOOD_TOOLCHAIN):
+                app_toolchain=GOOD_TOOLCHAIN, widget_toolchain=GOOD_TOOLCHAIN,
+                app_entitlements=dict(APP_GROUP, **{"aps-environment": "development"}), widget_entitlements=APP_GROUP):
         root = os.path.join(self.tree.dir, "out", "Soundpost.xcarchive")
         if os.path.exists(root):
             shutil.rmtree(root)
@@ -512,6 +526,8 @@ class ArchiveTests(unittest.TestCase):
             with open(os.path.join(ext, "Info.plist"), "wb") as f:
                 plistlib.dump(dict({"CFBundleShortVersionString": widget_version[0], "CFBundleVersion": widget_version[1],
                                     "NSExtension": {"NSExtensionPointIdentifier": point}}, **widget_toolchain), f)
+            sign(ext, widget_entitlements)
+        sign(app, app_entitlements)
         os.makedirs(os.path.join(root, "dSYMs", "SoundpostWidgetExtension.appex.dSYM"))
         if app_dsym:
             os.makedirs(os.path.join(root, "dSYMs", "Soundpost.app.dSYM"))
@@ -544,6 +560,24 @@ class ArchiveTests(unittest.TestCase):
                                                 "binds a post-iOS-17 symbol strongly"),
             "only the extension's dSYM": (dict(app_dsym=False), "no Soundpost.app.dSYM"),
             "the extension missing": (dict(with_widget=False), "SoundpostWidgetExtension: no executable"),
+        }
+        for name, (kwargs, message) in cases.items():
+            with self.subTest(name):
+                r = self.verify(self.archive(**kwargs))
+                self.assertNotEqual(r.returncode, 0, f"{name} passed")
+                self.assertIn(message, r.stderr)
+
+    # M26 — the widget reads its dates from the App Group, so both must be signed with it
+    def test_entitlement_faults_are_each_refused(self):
+        cases = {
+            "the app without the group": (dict(app_entitlements={"aps-environment": "development"}),
+                                          "Soundpost.app is signed with App Groups None"),
+            "the extension without the group": (dict(widget_entitlements={"get-task-allow": True}),
+                                                "SoundpostWidgetExtension.appex is signed with App Groups None"),
+            "the extension with another group": (dict(widget_entitlements={GROUP_KEY: ["group.other"]}),
+                                                 "SoundpostWidgetExtension.appex is signed with App Groups ['group.other']"),
+            "the extension with push": (dict(widget_entitlements=dict(APP_GROUP, **{"aps-environment": "development"})),
+                                        "SoundpostWidgetExtension.appex is signed with an entitlement nobody listed: aps-environment"),
         }
         for name, (kwargs, message) in cases.items():
             with self.subTest(name):

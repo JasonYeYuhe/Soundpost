@@ -17,6 +17,38 @@
         }
       }
     },
+    "Coming up" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もうすぐ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即将到来"
+          }
+        }
+      }
+    },
+    "Echo" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "こだま"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回响"
+          }
+        }
+      }
+    },
     "New capsule" : {
       "localizations" : {
         "ja" : {
@@ -29,6 +61,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新建胶囊"
+          }
+        }
+      }
+    },
+    "Nothing is coming up." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これから届くカプセルはありません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前没有即将到来的胶囊。"
+          }
+        }
+      }
+    },
+    "Open Soundpost to show your dates here." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soundpost を開くと、ここに日付が表示されます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Soundpost 后，日期会显示在这里。"
+          }
+        }
+      }
+    },
+    "Opens" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開封予定"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "即将开启"
           }
         }
       }
@@ -61,6 +141,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开 Soundpost 并准备好录音。只有在你点按后才会开始录音。"
+          }
+        }
+      }
+    },
+    "The next days a capsule opens or echoes. It shows dates only, never what is in a capsule." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次にカプセルが開く日や、こだまする日を表示します。表示するのは日付だけで、カプセルの中身は表示しません。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示接下来胶囊开启或回响的日子。只显示日期，不显示胶囊里的内容。"
           }
         }
       }

@@ -1,0 +1,158 @@
+import SwiftUI
+import WidgetKit
+
+/// "Coming up" on the Home Screen: the next days a capsule opens or echoes (M26).
+///
+/// Dates only, from the small file the app writes (`UpcomingDates`): never which capsule,
+/// and never what is in it. Home Screen only, because a date by itself can give away an
+/// anniversary to whoever is looking at a locked phone. Tapping it opens the app.
+struct ComingUpWidget: Widget {
+    /// Never change it once shipped; see `UpcomingDates.widgetKind`.
+    static let kind = UpcomingDates.widgetKind
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: Self.kind, provider: ComingUpProvider()) { entry in
+            ComingUpView(entry: entry)
+        }
+        .configurationDisplayName("Coming up")
+        .description("The next days a capsule opens or echoes. It shows dates only, never what is in a capsule.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .disfavoredLocations(Self.disfavored, for: [.systemSmall, .systemMedium])
+    }
+
+    static var disfavored: [WidgetLocation] {
+        if #available(iOS 26.0, *) {
+            return [.lockScreen, .standBy, .carPlay, .iPhoneWidgetsOnMac]
+        }
+        return [.lockScreen, .standBy, .iPhoneWidgetsOnMac]
+    }
+}
+
+struct ComingUpEntry: TimelineEntry {
+    let date: Date
+    /// `nil` when the app has not written its dates yet, which is not the same as having none.
+    let upcoming: UpcomingDates?
+}
+
+struct ComingUpProvider: TimelineProvider {
+    func placeholder(in context: Context) -> ComingUpEntry {
+        ComingUpEntry(date: .now, upcoming: .sample(from: .now))
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (ComingUpEntry) -> Void) {
+        // The widget gallery shows an example; anywhere else shows the person's own dates.
+        completion(ComingUpEntry(date: .now, upcoming: context.isPreview ? .sample(from: .now) : current()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<ComingUpEntry>) -> Void) {
+        let upcoming = current()
+        let redraws = (upcoming ?? UpcomingDates(items: [])).redraws(from: .now)
+        completion(Timeline(entries: redraws.map { ComingUpEntry(date: $0, upcoming: upcoming) }, policy: .atEnd))
+    }
+
+    private func current() -> UpcomingDates? {
+        UpcomingDates.read(from: UpcomingDates.fileURL())
+    }
+}
+
+extension UpcomingDates {
+    static func sample(from now: Date) -> UpcomingDates {
+        UpcomingDates(items: [(5, Kind.echo), (28, .seal), (200, .seal)].compactMap { days, kind in
+            Calendar.current.date(byAdding: .day, value: days, to: now).map { Item(date: $0, kind: kind) }
+        })
+    }
+}
+
+struct ComingUpView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: ComingUpEntry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Coming up")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .containerBackground(.fill.tertiary, for: .widget)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let upcoming = entry.upcoming {
+            let items = upcoming.next(after: entry.date, limit: family == .systemSmall ? 1 : 3)
+            if items.isEmpty {
+                message("Nothing is coming up.")
+            } else if family == .systemSmall {
+                ForEach(items, id: \.self) { large($0) }
+            } else {
+                ForEach(items, id: \.self) { row($0) }
+            }
+        } else {
+            message("Open Soundpost to show your dates here.")
+        }
+    }
+
+    private func message(_ text: LocalizedStringKey) -> some View {
+        Text(text)
+            .font(.subheadline)
+            .minimumScaleFactor(0.8)
+    }
+
+    private func large(_ item: UpcomingDates.Item) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            glyph(item)
+                .font(.title2)
+            Text(day(item))
+                .font(.title3.weight(.semibold))
+            Text(UpcomingDates.distance(from: entry.date, to: item.date))
+                .font(.subheadline)
+            kind(item)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ item: UpcomingDates.Item) -> some View {
+        HStack(spacing: 8) {
+            glyph(item)
+                .frame(width: 20)
+            Text(day(item))
+                .fontWeight(.semibold)
+            kind(item)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Text(UpcomingDates.distance(from: entry.date, to: item.date))
+        }
+        .font(.subheadline)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .privacySensitive()
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The same two glyphs and words as the app's own "Coming up" strip.
+    private func glyph(_ item: UpcomingDates.Item) -> some View {
+        Image(systemName: item.kind == .seal ? "lock.fill" : "bell.badge")
+            .foregroundStyle(.secondary)
+            .widgetAccentable()
+            .accessibilityHidden(true)
+    }
+
+    private func kind(_ item: UpcomingDates.Item) -> some View {
+        item.kind == .seal ? Text("Opens") : Text("Echo")
+    }
+
+    /// The year only when it is not this one.
+    private func day(_ item: UpcomingDates.Item) -> String {
+        let sameYear = Calendar.current.isDate(item.date, equalTo: entry.date, toGranularity: .year)
+        let style = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        return item.date.formatted(sameYear ? style : style.year())
+    }
+}

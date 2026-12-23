@@ -6,13 +6,19 @@ import Testing
 /// The extension cannot be imported into this test bundle — its host is the app — so what
 /// it is allowed to be is pinned here instead: which files it holds, what it imports, what
 /// it may never name, how it opens the app, that its control is iOS 18 only, that its kinds
-/// never change, that its strings match the app's, and that the project builds it with no
-/// entitlement, no package, no version of its own and the app's deployment target.
+/// never change, that its strings match the app's, and that the project builds it with one
+/// entitlement (the App Group, since M26), no package, no version of its own and the app's
+/// deployment target.
 /// Every scan first proves it found what it scans, so an empty folder fails (M15 §11P).
 struct WidgetExtensionTests {
     private static let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     private static let folder = "SoundpostWidget"
-    private static let sources = ["LauncherWidget.swift", "NewCapsuleControl.swift", "SoundpostWidgets.swift"]
+    private static let sources = ["ComingUpWidget.swift", "LauncherWidget.swift", "NewCapsuleControl.swift",
+                                  "SoundpostWidgets.swift"]
+    /// The app's files the extension also compiles: the capture door and the widget's dates.
+    private static let shared = ["Soundpost/Services/CaptureDoor.swift", "Soundpost/Services/UpcomingDates.swift"]
+    private static let appGroup = "group.com.soundpost.Soundpost"
+    private static let comingUpKind = "com.soundpost.Soundpost.widget.comingUp"
     private static let widgetKind = "com.soundpost.Soundpost.widget.newCapsule"
     private static let controlKind = "com.soundpost.Soundpost.control.newCapsule"
 
@@ -52,7 +58,7 @@ struct WidgetExtensionTests {
     }
 
     /// No capture code, no Pro, no store, and no API that would need a privacy manifest
-    /// the extension does not have — in its own files and in the shared one.
+    /// the extension does not have — in its own files and in the shared ones.
     @Test func itNamesNothingItMustNot() throws {
         let forbidden = [#"CaptureRequests"#, #"NotificationCoordinator"#, #"startRecording"#, #"\bPro\b"#,
                          #"\bPro[A-Z]\w*"#, #"StoreKit"#, #"StoreService"#, #"UserDefaults"#, #"@AppStorage"#,
@@ -63,11 +69,39 @@ struct WidgetExtensionTests {
                 #expect(code.range(of: pattern, options: .regularExpression) == nil, "\(path) names \(pattern)")
             }
         }
-        let shared = try Self.code("Soundpost/Services/CaptureDoor.swift")
-        for pattern in [#"UserDefaults"#, #"@AppStorage"#, #"URLSession"#, #"FileManager"#, #"systemUptime"#,
-                        #"mach_absolute_time"#] {
-            #expect(shared.range(of: pattern, options: .regularExpression) == nil, "the shared file names \(pattern)")
+        for path in Self.shared {
+            // The one use of `FileManager` allowed: asking where the App Group's folder is.
+            let code = try Self.code(path).replacingOccurrences(
+                of: "FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)", with: "")
+            for pattern in [#"UserDefaults"#, #"@AppStorage"#, #"URLSession"#, #"FileManager"#, #"systemUptime"#,
+                            #"mach_absolute_time"#, #"SwiftData"#, #"ModelContext"#] {
+                #expect(code.range(of: pattern, options: .regularExpression) == nil, "\(path) names \(pattern)")
+            }
         }
+    }
+
+    /// "Coming up" knows dates and which of the two kinds, and never the store (M26).
+    @Test func theWidgetsDatesCarryNothingAboutACapsule() throws {
+        let code = try Self.code("Soundpost/Services/UpcomingDates.swift")
+        #expect(code.contains("""
+            struct Item: Codable, Hashable, Sendable {
+                let date: Date
+                let kind: Kind
+            }
+        """), "an item carries something other than a date and a kind")
+        #expect(code.contains("static let group = \"\(Self.appGroup)\""))
+    }
+
+    /// Home Screen families only: a date alone can give away an anniversary, so there is no
+    /// Lock Screen face, and the dates are redacted wherever a locked phone shows the widget.
+    @Test func comingUpStaysOffTheLockScreen() throws {
+        let code = try Self.code("\(Self.folder)/ComingUpWidget.swift")
+        #expect(code.contains(".supportedFamilies([.systemSmall, .systemMedium])"))
+        #expect(!code.contains("accessory"), "a Lock Screen family")
+        #expect(code.contains("return [.lockScreen, .standBy, .carPlay, .iPhoneWidgetsOnMac]"))
+        #expect(code.contains("return [.lockScreen, .standBy, .iPhoneWidgetsOnMac]"))
+        #expect(code.components(separatedBy: ".privacySensitive()").count == 3, "both faces that show a date")
+        #expect(code.contains(".containerBackground("), "iOS 17 shows a placeholder without one")
     }
 
     /// The whole widget is the door, and only through the app's URL handler: no button
@@ -97,6 +131,9 @@ struct WidgetExtensionTests {
     @Test func theKindsNeverChange() throws {
         #expect(try Self.code("\(Self.folder)/LauncherWidget.swift").contains("static let kind = \"\(Self.widgetKind)\""))
         #expect(try Self.code("\(Self.folder)/NewCapsuleControl.swift").contains("static let kind = \"\(Self.controlKind)\""))
+        #expect(try Self.code("\(Self.folder)/ComingUpWidget.swift").contains("static let kind = UpcomingDates.widgetKind"))
+        #expect(try Self.code("Soundpost/Services/UpcomingDates.swift")
+            .contains("static let widgetKind = \"\(Self.comingUpKind)\""))
         #expect(try Self.text("scripts/check-debug-only.sh").contains("SoundpostWidgetExtension) printf '%s' \"\(Self.widgetKind)\""))
     }
 
@@ -194,17 +231,22 @@ struct WidgetExtensionTests {
     }
 
     /// Every key the extension shares with the app is translated exactly as the app
-    /// translates it: one product, one voice. The one new key is the widget's description.
+    /// translates it: one product, one voice. The new keys are the widgets' descriptions
+    /// and the two sentences "Coming up" shows when it has no date.
     @Test func theExtensionsStringsAreTheApps() throws {
         let app = try Self.catalog("Soundpost/Localizable.xcstrings")
         let ext = try Self.catalog("\(Self.folder)/Localizable.xcstrings")
-        let new = "Opens Soundpost ready to record. Nothing records until you tap the record button."
-        #expect(Set(ext.keys) == ["Capsule", "New capsule", new,
-                                  "Opens Soundpost ready to record. Recording starts only when you tap."])
-        for (key, translations) in ext where key != new {
+        let new: Set = ["Opens Soundpost ready to record. Nothing records until you tap the record button.",
+                        "The next days a capsule opens or echoes. It shows dates only, never what is in a capsule.",
+                        "Nothing is coming up.", "Open Soundpost to show your dates here."]
+        #expect(Set(ext.keys) == new.union(["Capsule", "New capsule", "Coming up", "Opens", "Echo",
+                                            "Opens Soundpost ready to record. Recording starts only when you tap."]))
+        for (key, translations) in ext where !new.contains(key) {
             #expect(translations == app[key], "\(key) is translated differently in the extension")
         }
-        #expect(Set(ext[new]?.keys ?? [:].keys) == ["ja", "zh-Hans"])
+        for key in new {
+            #expect(Set(ext[key]?.keys ?? [:].keys) == ["ja", "zh-Hans"], "\(key)")
+        }
     }
 
     // MARK: The project
@@ -234,7 +276,7 @@ struct WidgetExtensionTests {
         #expect(roots == [Self.folder], "the extension owns one folder and no other: \(roots)")
         #expect((ext["packageProductDependencies"] as? [String] ?? []).isEmpty, "the extension links a package")
 
-        // Exactly one file of the app's, added by one membership exception.
+        // Exactly these files of the app's, added by one membership exception.
         var added: [String] = []
         for group in objects.values where group["isa"] as? String == "PBXFileSystemSynchronizedRootGroup" {
             for exception in (group["exceptions"] as? [String] ?? []).compactMap({ objects[$0] })
@@ -242,12 +284,12 @@ struct WidgetExtensionTests {
                 added += (exception["membershipExceptions"] as? [String] ?? []).map { "\(group["path"] ?? "")/\($0)" }
             }
         }
-        #expect(added == ["Soundpost/Services/CaptureDoor.swift"], "\(added)")
+        #expect(added == Self.shared, "\(added)")
 
         let configs = try Self.settings(ext, in: objects)
         #expect(configs.count == 2)
         for s in configs {
-            #expect(s["CODE_SIGN_ENTITLEMENTS"] == nil, "the extension has an entitlement")
+            #expect(s["CODE_SIGN_ENTITLEMENTS"] as? String == "SoundpostWidget.entitlements")
             #expect(s["MARKETING_VERSION"] == nil && s["CURRENT_PROJECT_VERSION"] == nil, "a version of its own")
             #expect(s["IPHONEOS_DEPLOYMENT_TARGET"] as? String == "17.0")
             #expect(s["APPLICATION_EXTENSION_API_ONLY"] as? String == "YES")
@@ -277,12 +319,18 @@ struct WidgetExtensionTests {
         #expect(deps.contains(extID))
     }
 
-    /// No App Group, anywhere: the launcher reads no data (D10).
-    @Test func noTargetHasAnAppGroup() throws {
+    /// One App Group, the same in both, and nothing else for the extension: no iCloud, no
+    /// push, no keychain (M26). The store stays out of it (`StoreLocationTests`).
+    @Test func bothTargetsShareOneAppGroupAndTheExtensionHasNothingElse() throws {
         let entitlements = try FileManager.default.subpathsOfDirectory(atPath: Self.repo.path)
             .filter { $0.hasSuffix(".entitlements") && !$0.contains("/build/") && !$0.hasPrefix("build/") && !$0.hasPrefix(".") }
-        #expect(entitlements == ["Soundpost/Soundpost.entitlements"], "\(entitlements)")
-        #expect(!(try Self.text("Soundpost/Soundpost.entitlements")).contains("application-groups"))
+        #expect(entitlements.sorted() == ["Soundpost/Soundpost.entitlements", "SoundpostWidget.entitlements"],
+                "\(entitlements)")
+        let key = "com.apple.security.application-groups"
+        let app = try #require(NSDictionary(contentsOf: Self.repo.appending(path: "Soundpost/Soundpost.entitlements")))
+        let ext = try #require(NSDictionary(contentsOf: Self.repo.appending(path: "SoundpostWidget.entitlements")))
+        #expect(app[key] as? [String] == [Self.appGroup])
+        #expect(ext as? [String: [String]] == [key: [Self.appGroup]], "\(ext)")
     }
 
     @Test func theExtensionsInfoPlistIsAWidgetWithNoVersionOfItsOwn() throws {

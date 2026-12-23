@@ -103,6 +103,10 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
     private let center = UNUserNotificationCenter.current()
     private let scheduler: NotificationScheduler
 
+    /// Writes the dates the "Coming up" widget shows, from the same call that plans the
+    /// notifications (M26).
+    private let upcomingDates: UpcomingDatesPublisher
+
     /// Numbers each `sync` in the order it was *called*, on the main actor, before any
     /// suspension — the scheduler's notion of "newest plan" (M20 §4D).
     private var syncGeneration = 0
@@ -112,6 +116,7 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
 
     override init() {
         scheduler = NotificationScheduler(center: SystemNotificationCenter())
+        upcomingDates = UpcomingDatesPublisher()
         super.init()
         center.delegate = self
     }
@@ -121,8 +126,10 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
     /// can see what it schedules — `UNUserNotificationCenter` cannot be constructed or
     /// stubbed. Does not become the system centre's delegate: the test host's app
     /// already holds that role.
-    init(center scheduling: UserNotificationScheduling, delivery: SealDeliveryService?) {
+    init(center scheduling: UserNotificationScheduling, delivery: SealDeliveryService?,
+         upcomingDates: UpcomingDatesPublisher = UpcomingDatesPublisher(fileURL: nil)) {
         scheduler = NotificationScheduler(center: scheduling)
+        self.upcomingDates = upcomingDates
         super.init()
         sealDelivery = delivery
     }
@@ -207,6 +214,8 @@ final class NotificationCoordinator: NSObject, UNUserNotificationCenterDelegate 
     /// two cannot drift apart.
     private func planAndReconcile(capsules: [Capsule], in context: ModelContext,
                                   now: Date, generation: Int) async {
+        // Before anything suspends, so two syncs write in the order they were called.
+        upcomingDates.publish(capsules, now: now)
         let plan = NotificationPlanner.plan(capsules: capsules, now: now)
         let personalized = NotificationPreferences.personalized
         // The rule every card uses (M22 §4E): a heard phrase is shown only while

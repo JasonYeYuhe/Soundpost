@@ -21,5 +21,11 @@
 	     reconciles this to `production`. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- The "Coming up" widget (M26) reads one small file of dates the app writes here.
+	     Never the store: SoundpostModelContainer pins that to the app's own container. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.soundpost.Soundpost</string>
+	</array>
 </dict>
 </plist>

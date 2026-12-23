@@ -102,10 +102,39 @@ FORBIDDEN_IMPORTS = {
 LATER_THAN_17 = (r"ControlWidget|StaticControlConfiguration|ControlWidgetButton|IntentModes|supportedModes|"
                  r"IntentExecutionTargets|allowedExecutionTargets|WidgetLocation.*carPlay")
 
+# What each binary is signed with (M26). Read from the signature, not from the project's
+# files: an entitlement the profile lacks, or one nobody meant to add, shows only there.
+# Learned from the archive of 1.14.1 (28), plus the App Group both now share.
+APP_GROUP = "group.com.soundpost.Soundpost"
+SIGNING_KEYS = {"application-identifier", "com.apple.developer.team-identifier", "get-task-allow"}
+GROUP_KEY = "com.apple.security.application-groups"
+ALLOWED_ENTITLEMENTS = {
+    "app": SIGNING_KEYS | {GROUP_KEY, "aps-environment", "com.apple.developer.icloud-services",
+                           "com.apple.developer.icloud-container-identifiers"},
+    "appex": SIGNING_KEYS | {GROUP_KEY},
+}
+
+
+def check_entitlements(label, bundle, kind):
+    out = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", bundle], capture_output=True)
+    try:
+        signed = plistlib.loads(out.stdout) if out.returncode == 0 and out.stdout else {}
+    except Exception:
+        signed = {}
+    if signed.get(GROUP_KEY) != [APP_GROUP]:
+        fail(f"{label} is signed with App Groups {signed.get(GROUP_KEY)}, not [{APP_GROUP!r}]: "
+             "the Coming up widget would have no dates")
+    for extra in sorted(set(signed) - ALLOWED_ENTITLEMENTS[kind]):
+        fail(f"{label} is signed with an entitlement nobody listed: {extra}")
+
+
+check_entitlements(app_target["product"], app, "app")
+
 for t in extensions:
     bundle = os.path.join(app, "PlugIns", t["product"])
     if not os.path.isdir(bundle):
         continue
+    check_entitlements(t["product"], bundle, "appex")
     ext_info = info(bundle)
     got = (ext_info.get("CFBundleShortVersionString"), ext_info.get("CFBundleVersion"))
     if got != version:
@@ -191,5 +220,6 @@ if problems:
 print(f"✓ Archive check passed — {app_target['product']} {version[0]} ({version[1]}), "
       f"{len(extensions)} extension(s), each the same version, WidgetKit, no Sentry, "
       f"no networking or required-reason imports, later-than-iOS-17 symbols weak; "
+      f"signed with the App Group and only the listed entitlements; "
       f"every binary built by Xcode {want_build} against {min_sdk} or later; app dSYM present.")
 PY
