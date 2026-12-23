@@ -5,10 +5,10 @@ import Testing
 
 /// The library stays where it is (M23 §4D).
 ///
-/// Both on-disk rungs pass `groupContainer: .none`, so a later App Group (M24's widget)
-/// cannot move the store: under the default `.automatic`, SwiftData resolves into the first
-/// App Group the app is entitled to and copies the store there. Nothing here builds a
-/// container — `ModelConfiguration.url` says where a configuration resolves.
+/// Both on-disk rungs pass `groupContainer: .none`, so the App Group the app has had since
+/// M26 (for the "Coming up" widget) cannot move the store: under the default `.automatic`,
+/// SwiftData resolves into the first App Group the app is entitled to. Nothing here builds
+/// a container — `ModelConfiguration.url` says where a configuration resolves.
 struct StoreLocationTests {
     /// Built independently of `ModelConfiguration`, so the comparison cannot be a URL
     /// compared with itself.
@@ -26,15 +26,18 @@ struct StoreLocationTests {
         #expect(url.standardizedFileURL == Self.todaysStore.standardizedFileURL, "\(url.path)")
     }
 
-    /// (b) The pin is a no-op for every existing install: it resolves exactly where the
-    /// unpinned configuration 1.12.0 shipped resolves in a host with no App Group.
+    /// (b) The pin is what keeps it there. The configuration 1.12.0 shipped, without the
+    /// pin, resolves inside the App Group in this very host — an empty library for everyone
+    /// who updates. Until M26 the app had no group and the two resolved to the same place.
     @Test(arguments: [true, false])
-    func thePinIsWhereTheShippedStoreAlreadyIs(mirrored: Bool) {
-        let shipped = ModelConfiguration(schema: SoundpostModelContainer.productionSchema,
-                                         cloudKitDatabase: Self.database(mirrored))
-        let pinned = SoundpostModelContainer.onDiskConfiguration(cloudKit: Self.database(mirrored))
-        #expect(pinned.url.standardizedFileURL == shipped.url.standardizedFileURL,
-                "\(pinned.url.path) vs \(shipped.url.path)")
+    func withoutThePinTheStoreWouldMoveIntoTheAppGroup(mirrored: Bool) throws {
+        let group = try #require(FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: UpcomingDates.group),
+                                 "the test host has no App Group; this checks nothing")
+        let unpinned = ModelConfiguration(schema: SoundpostModelContainer.productionSchema,
+                                          cloudKitDatabase: Self.database(mirrored)).url.standardizedFileURL.path
+        let pinned = SoundpostModelContainer.onDiskConfiguration(cloudKit: Self.database(mirrored)).url.standardizedFileURL.path
+        #expect(unpinned.hasPrefix(group.standardizedFileURL.path), "\(unpinned)")
+        #expect(!pinned.hasPrefix(group.standardizedFileURL.path), "\(pinned)")
     }
 
     // MARK: (c) The census — no on-disk configuration escapes the pin

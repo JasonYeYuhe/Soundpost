@@ -51,3 +51,13 @@ before it ships.
   reads App Store Connect's API at the same moment. Without the key it says "No Accounts": Xcode has no
   account signed in. App Store Connect's API has no call for App Groups. So this needs a sign-in at
   developer.apple.com.
+- **2026-12-23, the pin is what keeps the library.** The first CI runs on this branch (`c963534`: 51250880000
+  on iOS 27, 51250929209 on iOS 18.5) passed 800 of 801 tests on each. The one that failed compared the
+  pinned store with the configuration 1.12.0 shipped, and was written when the app had no App Group: with
+  one, the unpinned store resolves to `Shared/AppGroup/…/Library/Application Support/default.store`, and
+  the pinned one stays in the app's own container. So the risk M22 D10 named is real on both systems, and
+  the pin holds. The test now asserts exactly that (`withoutThePinTheStoreWouldMoveIntoTheAppGroup`). §3.3,
+  the update of a real library, is still to be seen.
+- **2026-12-23, after M25.** `072e05c` (master) is green: runs 51238884991 and 51238885042, 792 tests each.
+  Deleted on Jason's word, local and remote: `ci/old-ios-spike` (was `1f916e0`) and `ci/xcode-27.3` (was
+  `b842460`).
