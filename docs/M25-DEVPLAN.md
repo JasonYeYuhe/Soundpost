@@ -461,7 +461,8 @@ Added during the build (2026-12-17):
 - **Onboarding, reminder page:** "Not Now" sits on the page dots on iOS 18.5. *Done 2026-12-23 (§13).*
 - **S5, Sentry app-hang V2**: dropped first, as §2's order says, so 1.14.1 carries only its fix.
 - **A Debug test run with `-enable-actor-data-race-checks`**, for when the pin moves to 27.3 (S3.1).
-- **Moving the pin to 27.3** needs a CI image with 27.3; `xcode-27` has 27.0–27.2.
+- **Moving the pin to 27.3** needs a CI image with 27.3; `xcode-27` has 27.0–27.2. *Done 2026-12-23 (§13): the
+  image has had 27.3 since 20261216.*
 - **60-second limits on main-actor tests** that take 12–22 s on CI under contention: one stalled run
   (`14c319e`, §13) pushed two past them; that run also had the real-store test running. Raise or restructure if it recurs.
 - **An iOS 17.5 leg**, only if D22 says so: serial, and either the RenderBox hang is avoided by drawing the
@@ -869,3 +870,21 @@ pages, not only the third; the bottom padding is 56 instead of 36, which leaves 
   sits where the padding alone put it. No test: it is layout, checked by eye. Not looked at on iOS 27.
 
 Floors 789 → 792 on both workflows; Python stays 202.
+
+CI on `840282d`: "CI" run 51236237539 and "CI (iOS 18.5)" run 51236237493, both green, 792 against 792.
+
+### The pin moves to Xcode 27.3 (2026-12-23)
+
+Asked for by Jason through another session, so that Xcode 27.2 can come off this Mac. Checked first: the
+`xcode-27` image 20261216.0451.1 has 27.3, build 27C47, the same build as this Mac's default Xcode.
+- Moved together: `scripts/release-toolchain.env`, both workflows, the job name the release preflight reads
+  (`OLD_IOS_JOB`), and the tests that name them. `MIN_SDK` stays `iphoneos26`.
+- Tried first on the throwaway branch `ci/xcode-27.3` (one extra commit adds the branch to the triggers): "CI"
+  run 51235964368 and "CI (iOS 18.5)" run 51235964410, 789 against 789 (the branch predates `840282d`). The
+  products 27.3 builds run on iOS 18.5 under macos-15's older Xcode, as 27.2's did.
+- Locally: a clean 27.3 build of `840282d`, no warnings.
+- Releases on this Mac now need no `DEVELOPER_DIR`.
+- **If 1.14.1 (28) is rejected and needs a rebuild:** the tag `v1.14.1-b28` still pins 27.2. Branch
+  `release/1.14.1` from it, cherry-pick this commit, and wait for both workflows there before uploading.
+- S3.1's warning applies from here on: 27.3 emits no isolation check for the S1 shape, so that mistake is now a
+  silent race instead of a trap. The Debug run with `-enable-actor-data-race-checks` (§11) can be tried now.

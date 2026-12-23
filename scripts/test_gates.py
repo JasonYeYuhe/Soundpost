@@ -651,17 +651,17 @@ def read_ci():
 class CiParityTests(unittest.TestCase):
     """M23 §4C.2: every toolchain CI runs is an entry of one matrix job, so each runs every
     step; the only step gated on an entry is the release-pin assertion (the delivery-server
-    step moved to the `server` job, §4C.5). Since D23 the 27.2 entry is the only one."""
+    step moved to the `server` job, §4C.5). Since D23 there is one entry."""
 
     def test_the_shipping_toolchain_is_an_entry_of_the_one_job(self):
-        # D23 retired the 26.6 entry; the 27.2 one is the build releases are made with.
+        # D23 retired the 26.6 entry; the one left is the build releases are made with.
         ci = read_ci()
-        for line in ('xcode: "Xcode 27.2"', "image: xcode-27",
-                     "developer_dir: /Applications/Xcode_27.2.app/Contents/Developer",
+        for line in ('xcode: "Xcode 27.3"', "image: xcode-27",
+                     "developer_dir: /Applications/Xcode_27.3.app/Contents/Developer",
                      "release_toolchain: true"):
             self.assertTrue(line in ci, f"ci.yml lacks {line!r}")
         self.assertEqual(ci.count("          - xcode: "), 1 + ci.count('          - xcode: "Xcode 26'),
-                         "an entry that is neither 27.2 nor a restored 26.x")
+                         "an entry that is neither 27.3 nor a restored 26.x")
 
     def test_only_the_release_pin_differs_between_the_toolchains(self):
         lines = read_ci().splitlines()
@@ -702,7 +702,7 @@ class OldIosCiTests(unittest.TestCase):
         self.assertIn(f"  push:\n    branches: {branches}\n  workflow_dispatch:\n", self.ci)
 
     def test_the_job_is_built_by_the_release_xcode_runs_on_18_5_and_is_never_skipped(self):
-        for line in ("    name: Test on iOS 18.5 (Xcode 27.2)\n", '      EXPECTED_XCODE: "Xcode 27.2"\n',
+        for line in ("    name: Test on iOS 18.5 (Xcode 27.3)\n", '      EXPECTED_XCODE: "Xcode 27.3"\n',
                      "com.apple.CoreSimulator.SimRuntime.iOS-18-5", "scripts/ci/package_test_products.py",
                      'assert_test_run.sh build/old-ios.log "TEST EXECUTE SUCCEEDED" "$MIN_TESTS_OLD_IOS"'):
             self.assertIn(line, self.ci)
@@ -1012,7 +1012,7 @@ class ReleasePolicyTests(unittest.TestCase):
 
 # gh: one ci-old-ios.yml run, for HEAD unless $GH_SHA says otherwise; its job's conclusion is
 # $GH_JOB. It answers with gh's raw JSON, so the reading of it is under test too.
-OLD_IOS_JOB = "Test on iOS 18.5 (Xcode 27.2)"
+OLD_IOS_JOB = "Test on iOS 18.5 (Xcode 27.3)"
 GH_STUB = r'''
 case "$*" in
   "run list --workflow ci-old-ios.yml --commit "*)
@@ -1020,8 +1020,8 @@ case "$*" in
     [ -z "${GH_NO_RUN:-}" ] || { echo "[]"; exit 0; }
     printf '[{"databaseId": 7, "headSha": "%s"}]' "${GH_SHA:-$(git rev-parse HEAD)}" ;;
   "run view 7 --json jobs")
-    printf '{"jobs": [{"name": "Build for testing (Xcode 27.2)", "status": "completed", "conclusion": "success"},
-      {"name": "%s", "status": "%s", "conclusion": "%s"}]}' "${GH_NAME:-Test on iOS 18.5 (Xcode 27.2)}" "${GH_STATUS:-completed}" "${GH_JOB-success}" ;;
+    printf '{"jobs": [{"name": "Build for testing (Xcode 27.3)", "status": "completed", "conclusion": "success"},
+      {"name": "%s", "status": "%s", "conclusion": "%s"}]}' "${GH_NAME:-Test on iOS 18.5 (Xcode 27.3)}" "${GH_STATUS:-completed}" "${GH_JOB-success}" ;;
   *) echo "unexpected: gh $*" >&2; exit 2 ;;
 esac'''
 

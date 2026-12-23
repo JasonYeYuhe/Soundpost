@@ -3,7 +3,7 @@ name: CI (iOS 18.5)
 # The suite on iOS 18.5, the OS below the one ci.yml tests on (M25 §4B). Its own workflow, not a job
 # in ci.yml: a run's conclusion is then this job's, and the release preflight reads the job by name.
 #
-# Built by the release compiler, run somewhere else. Xcode 27.2 refuses to download iOS 18.5, and
+# Built by the release compiler, run somewhere else. Xcode 27 refuses to download iOS 18.5, and
 # of four imports of an old runtime into the xcode-27 image only one got as far as running a test
 # (M25 §13 S2). macos-15 has the runtime, but only older Xcodes; they run the products with the
 # building Xcode's testing frameworks (scripts/ci/package_test_products.py).
@@ -26,12 +26,12 @@ env:
 
 jobs:
   build:
-    name: Build for testing (Xcode 27.2)
+    name: Build for testing (Xcode 27.3)
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      EXPECTED_XCODE: "Xcode 27.2"
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      EXPECTED_XCODE: "Xcode 27.3"
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
 
@@ -82,7 +82,7 @@ jobs:
 
   test:
     # The release preflight looks for this exact name (scripts/lib/release_policy.sh).
-    name: Test on iOS 18.5 (Xcode 27.2)
+    name: Test on iOS 18.5 (Xcode 27.3)
     needs: build
     runs-on: macos-15
     timeout-minutes: 30

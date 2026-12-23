@@ -272,7 +272,7 @@ toolchain_matches() {
 #                             test job green; otherwise prints why. Anything `gh` cannot answer
 #                             is a "no". Reads the job, not the run: 1.14.0 shipped without this
 #                             check because nothing asked for it.
-OLD_IOS_JOB="Test on iOS 18.5 (Xcode 27.2)"
+OLD_IOS_JOB="Test on iOS 18.5 (Xcode 27.3)"
 
 old_ios_verdict() {
   local dir="$1" sha branch runs id jobs

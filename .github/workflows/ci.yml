@@ -6,10 +6,10 @@ name: CI
 # nothing here can leak the ASC / Sentry creds (dSYM upload stays in the local
 # build-upload pipeline, gated on SENTRY_AUTH_TOKEN).
 #
-# The shipping toolchain (M23 §4C): Xcode 27.2 on the `xcode-27` image — the build that
+# The shipping toolchain (M23 §4C): Xcode 27.3 on the `xcode-27` image — the build that
 # makes the released binary (scripts/release-toolchain.env, asserted below). Until D23 a
 # second matrix entry ran every step on Xcode 26.6 too; it was retired after the 27.2 entry
-# had been green on five pushes (M23 §13), because the shipped binary is 27.2-built and the
+# had been green on five pushes (M23 §13), because the shipped binary is built by it and the
 # App Store's minimum (Xcode 26) is met — and so that the control's intent can declare
 # `allowedExecutionTargets`, which only the iOS 27 SDK has (W7). The matrix stays, so a
 # toolchain can be added back as an entry that runs every step. The delivery server's tests
@@ -48,11 +48,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - xcode: "Xcode 27.2"
+          - xcode: "Xcode 27.3"
             image: xcode-27
-            developer_dir: /Applications/Xcode_27.2.app/Contents/Developer
-            # xcode-27 (preview, macOS 27, image 20261104): Xcode 27.1 is the default and
-            # 27.2 is beside it; iOS 27.1 and one iOS 27.2 runtime offer only `iPhone Duo`.
+            developer_dir: /Applications/Xcode_27.3.app/Contents/Developer
+            # xcode-27 (macOS 27, image 20261216): Xcode 27.1 is the default and 27.3 is
+            # beside it; iOS 27.1 and one iOS 27.2 runtime offer only `iPhone Duo`.
             simulator: "iPhone 17"
             min_ios: "27"
             release_toolchain: true
