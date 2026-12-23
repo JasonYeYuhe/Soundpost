@@ -61,3 +61,8 @@ before it ships.
 - **2026-12-23, after M25.** `072e05c` (master) is green: runs 51238884991 and 51238885042, 792 tests each.
   Deleted on Jason's word, local and remote: `ci/old-ios-spike` (was `1f916e0`) and `ci/xcode-27.3` (was
   `b842460`).
+- **2026-12-23, `71331ab`.** iOS 27 green (51253774354, 801 tests). iOS 18.5 (51253765196) failed once on
+  `theOtherPerPassLibraryWalksAreLinearAndCheap`: the storage figure's ratio was 8.48× against a limit of 8.
+  Nothing here touches that code, a single sum over the library; the same test read 4.58×, 6.12× and 6.27×
+  on the three runs before, and 5.28× on the rerun, which passed all 801. The limit stays at 8 (a scan is
+  about 16); that one figure is now sampled in three alternating rounds.

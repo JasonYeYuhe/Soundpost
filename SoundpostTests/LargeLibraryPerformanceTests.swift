@@ -220,8 +220,13 @@ struct LargeLibraryPerformanceTests {
         let smallRows = try small.fetch(FetchDescriptor<Capsule>())
         let largeRows = try large.fetch(FetchDescriptor<Capsule>())
 
-        let g1 = bestOfThree(repeating: 20) { _ = GalleryStorage.byteCount(smallRows) }
-        let g4 = bestOfThree(repeating: 20) { _ = GalleryStorage.byteCount(largeRows) }
+        // Three alternating rounds for this one: at 0.4 ms a call it is the smallest of the
+        // three, and best-of-three alone gave 4.6× to 8.5× for the same code on CI's iOS 18.5.
+        var g1 = Duration.seconds(3600), g4 = Duration.seconds(3600)
+        for _ in 0..<3 {
+            g1 = min(g1, bestOfThree(repeating: 20) { _ = GalleryStorage.byteCount(smallRows) })
+            g4 = min(g4, bestOfThree(repeating: 20) { _ = GalleryStorage.byteCount(largeRows) })
+        }
         let s1 = bestOfThree(repeating: 20) { _ = UpcomingResurfaces.sealSignature(smallRows) }
         let s4 = bestOfThree(repeating: 20) { _ = UpcomingResurfaces.sealSignature(largeRows) }
         let n1 = bestOfThree(repeating: 20) { _ = UpcomingResurfaces.nearest(smallRows, now: LargeLibrary.epoch) }
