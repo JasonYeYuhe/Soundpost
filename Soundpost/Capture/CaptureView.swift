@@ -417,7 +417,7 @@ struct CaptureView: View {
                 HStack {
                     Button { viewModel.seedEchoIfNeeded(); showingEchoPicker = true } label: {
                         Label(
-                            "Echoes back \(echoAt.formatted(date: .abbreviated, time: .omitted)) · in \(echoDays(until: echoAt)) days",
+                            "Echoes back \(echoAt.formatted(date: .abbreviated, time: .omitted)) · in \(SealClock.calendarDays(from: .now, to: echoAt)) days",
                             systemImage: "bell.badge"
                         )
                     }
@@ -510,10 +510,6 @@ struct CaptureView: View {
             }
         }
         .presentationDetents([.medium, .large])
-    }
-
-    private func echoDays(until date: Date) -> Int {
-        max(1, Calendar.current.dateComponents([.day], from: .now, to: date).day ?? 1)
     }
 
     @ViewBuilder

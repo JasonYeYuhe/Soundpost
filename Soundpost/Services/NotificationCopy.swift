@@ -97,7 +97,7 @@ enum NotificationCopy {
 
         case .echo:
             let title = String(localized: "An echo from your past")
-            let days = elapsedDays(from: digest?.createdAt ?? item.fireDate, to: item.fireDate)
+            let days = SealClock.calendarDays(from: digest?.createdAt ?? item.fireDate, to: item.fireDate)
             switch digest?.lead {
             case .ownWords(let words) where personalized:
                 return (title, String(localized: "“\(words)” — \(days) days ago. Listen back."))
@@ -107,9 +107,5 @@ enum NotificationCopy {
                 return (title, String(localized: "\(days) days ago, you captured this sound. Listen back."))
             }
         }
-    }
-
-    private static func elapsedDays(from start: Date, to end: Date) -> Int {
-        max(1, Calendar.current.dateComponents([.day], from: start, to: end).day ?? 1)
     }
 }

@@ -48,6 +48,16 @@ struct NotificationCopyTests {
         #expect(body == String(localized: "\(10) days ago, you captured this sound. Listen back."))
     }
 
+    /// Recorded in the afternoon, echoed at 09:00: the last 24-hour period is never
+    /// complete, and the lock screen used to say one day too few.
+    @Test func echoCountsCalendarDaysForASoundRecordedAfterNine() {
+        let calendar = Calendar.current
+        let created = calendar.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 15))!
+        let fire = calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 9))!
+        let (_, body) = echo(created: created, fire: fire, digest(created: created), personalized: false)
+        #expect(body == String(localized: "\(14) days ago, you captured this sound. Listen back."))
+    }
+
     // MARK: Personalized (opt-in)
 
     @Test func personalizedSealLeadsWithTheUsersOneLine() {

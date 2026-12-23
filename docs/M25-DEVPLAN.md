@@ -455,10 +455,10 @@ Store Connect write outside the release path, an Apple account change, or a rele
 - An app preview video (Jason records it); the landing page's Smart App Banner and `og:` tags.
 
 Added during the build (2026-12-17):
-- **Days counted as 24-hour periods.** The capture screen showed "Echoes back Dec 29, 2026 · in 11 days" on
+- **Days counted as 24-hour periods.** *Done 2026-12-23 (§13, "After M25").* The capture screen showed "Echoes back Dec 29, 2026 · in 11 days" on
   Dec 17; `CaptureView.echoDays` and `NotificationCopy.elapsedDays` both count whole 24-hour periods. Calendar
   days would match the date printed beside it. Small, user-visible, all three languages.
-- **Onboarding, reminder page:** "Not Now" sits on the page dots on iOS 18.5.
+- **Onboarding, reminder page:** "Not Now" sits on the page dots on iOS 18.5. *Done 2026-12-23 (§13).*
 - **S5, Sentry app-hang V2**: dropped first, as §2's order says, so 1.14.1 carries only its fix.
 - **A Debug test run with `-enable-actor-data-race-checks`**, for when the pin moves to 27.3 (S3.1).
 - **Moving the pin to 27.3** needs a CI image with 27.3; `xcode-27` has 27.0–27.2.
@@ -843,3 +843,29 @@ That is measured in S6 above (five launches, before and after the fix), not guar
 During this, two short runs (about 30 s each, `CloudSyncMonitorTests` with `CloudKitSchemaTests`) went to the
 shared `iPhone 17 Pro` after another session had taken its lock: `mkdir` reported the lock and the runs went
 ahead anyway. Nothing of the other session's was removed. Later runs used `Soundpost-iOS18`, under its own lock.
+
+### After M25 — the two small §11 items (2026-12-23)
+
+Jason: 「你继续做吧」. Taken as the recommendation above: the items that need nobody. On master, not in 1.14.1
+(28), which was still `WAITING_FOR_REVIEW`. A rebuild after a rejection starts from the tag `v1.14.1-b28`.
+Sentry the same day: no issue for `com.soundpost.Soundpost@1.14.0+27`; the project's three unresolved issues
+all predate it.
+
+**Days are counted on the calendar.** `SealClock.calendarDays(from:to:)` replaces `CaptureView.echoDays` and
+`NotificationCopy.elapsedDays`. It was wider than §11 says. An echo fires at 09:00, so every sound recorded
+after nine read one day short in its notification ("13 days ago" for 14), and the capture screen was one short
+for every echo it drew. Pending notifications pick the new number up by themselves: a request's identifier
+carries a fingerprint of its rendered copy, so the next sync replaces it.
+- Three tests, each seen to fail with the old arithmetic inside the new function:
+  `calendarDaysCountsDatesNotTwentyFourHourPeriods`, `calendarDaysIgnoresTheClockChange` (a 23-hour day),
+  `echoCountsCalendarDaysForASoundRecordedAfterNine` (through `NotificationCopy.make`).
+- Seen on iOS 18.5: "Echoes back Jan 20, 2027 · in 28 days" on Dec 23.
+
+**Onboarding clears the page dots.** The last button's bottom edge was inside the dots' frame on all three
+pages, not only the third; the bottom padding is 56 instead of 36, which leaves about 18 pt.
+- At the largest text size the title, the body and "Enable Reminders" were already cut off with "…", and the
+  extra 20 pt would have taken more from them. The words now scroll when they do not fit (`ViewThatFits`), and
+  the button wraps. Looked at on iOS 18.5 at the default, XXXL and AX5 sizes; at the default size every element
+  sits where the padding alone put it. No test: it is layout, checked by eye. Not looked at on iOS 27.
+
+Floors 789 → 792 on both workflows; Python stays 202.

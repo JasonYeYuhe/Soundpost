@@ -46,4 +46,27 @@ struct SealClockTests {
         #expect(cal.isDate(SealClock.normalize(lateUTC, in: honolulu), inSameDayAs: lateUTC))
         #expect(comps(SealClock.normalize(lateUTC, in: honolulu), in: honolulu).hour == 9)
     }
+
+    // MARK: Days on the calendar
+
+    /// Dec 17, 13:00 to Dec 29, 09:00 is 11 whole 24-hour periods and 12 days on a
+    /// calendar. The screen said 11.
+    @Test func calendarDaysCountsDatesNotTwentyFourHourPeriods() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        func at(_ day: Int, _ hour: Int) -> Date {
+            cal.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+        }
+        #expect(SealClock.calendarDays(from: at(17, 13), to: at(29, 9), calendar: cal) == 12)
+        #expect(SealClock.calendarDays(from: at(17, 8), to: at(29, 9), calendar: cal) == 12)
+        #expect(SealClock.calendarDays(from: at(17, 23), to: at(18, 9), calendar: cal) == 1)
+        #expect(SealClock.calendarDays(from: at(17, 9), to: at(17, 9), calendar: cal) == 1, "never “0 days”")
+    }
+
+    /// A 23-hour day is still a day: Los Angeles, Mar 7 to Mar 9, 2026.
+    @Test func calendarDaysIgnoresTheClockChange() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let start = cal.date(from: DateComponents(year: 2026, month: 3, day: 7, hour: 9, minute: 30))!
+        let end = cal.date(from: DateComponents(year: 2026, month: 3, day: 9, hour: 9))!
+        #expect(SealClock.calendarDays(from: start, to: end, calendar: cal) == 2)
+    }
 }

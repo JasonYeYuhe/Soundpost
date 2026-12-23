@@ -98,8 +98,7 @@ struct OnboardingView: View {
         secondaryTitle: LocalizedStringKey? = nil,
         secondaryAction: (() -> Void)? = nil
     ) -> some View {
-        VStack(spacing: 24) {
-            Spacer()
+        let message = VStack(spacing: 24) {
             ZStack {
                 Circle().fill(tint.opacity(0.15)).frame(width: 120, height: 120)
                 Image(systemName: symbol)
@@ -114,7 +113,15 @@ struct OnboardingView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 8)
-            Spacer()
+        }
+        return VStack(spacing: 24) {
+            // Scrolls only when it does not fit: at the largest text sizes the words, and the
+            // button's, were cut off with "…".
+            ViewThatFits(in: .vertical) {
+                message
+                ScrollView { message.frame(maxWidth: .infinity) }
+            }
+            .frame(maxHeight: .infinity)
             VStack(spacing: 10) {
                 Button(action: action) {
                     Text(buttonTitle).frame(maxWidth: .infinity)
@@ -128,7 +135,9 @@ struct OnboardingView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.bottom, 36)
+            // Clears the page dots, which the TabView draws over the page's bottom edge.
+            // At 36 the last button touched them (seen on iOS 18.5, M25 S6).
+            .padding(.bottom, 56)
         }
         .padding(.horizontal, 28)
     }

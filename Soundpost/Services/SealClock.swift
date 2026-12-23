@@ -27,4 +27,17 @@ enum SealClock {
             bySettingHour: humaneHour, minute: 0, second: 0, of: date
         ) ?? date
     }
+
+    /// How many days apart two instants are **on the calendar**, never less than 1:
+    /// the number the capture screen and an echo's notification put in front of "days".
+    ///
+    /// Not whole 24-hour periods. An echo fires at 09:00, so for any sound recorded
+    /// after nine the last period is never complete, and counting periods said one day
+    /// too few: Dec 17 to Dec 29 read "11 days".
+    static func calendarDays(from start: Date, to end: Date, calendar: Calendar = .current) -> Int {
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)
+        ).day
+        return max(1, days ?? 1)
+    }
 }
