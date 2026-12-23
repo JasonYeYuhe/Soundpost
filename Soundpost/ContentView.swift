@@ -433,7 +433,9 @@ struct ContentView: View {
         return VStack(alignment: .leading, spacing: 6) {
             Image(systemName: isSeal ? "lock.fill" : "bell.badge")
                 .foregroundStyle(.secondary)
-            Text(relativeCountdown(item.fireDate))
+            // A content-free countdown ("in 23 days"): never which capsule, or its hidden
+            // words (§4F). The same count as the "Coming up" widget, on the calendar.
+            Text(UpcomingDates.distance(from: .now, to: item.fireDate))
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
             Text(isSeal ? "Opens" : "Echo")
@@ -444,14 +446,6 @@ struct ContentView: View {
         .frame(width: 130, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
-    }
-
-    /// A localized, content-free countdown ("in 23 days"). Never reveals which
-    /// capsule or its hidden words — anticipation only (§4F).
-    private func relativeCountdown(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: .now)
     }
 
     @ViewBuilder

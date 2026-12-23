@@ -13,6 +13,9 @@ struct ComingUpWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: ComingUpProvider()) { entry in
             ComingUpView(entry: entry)
+                // Above this size a date no longer fits across the small widget, so larger
+                // text would show less of it.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .configurationDisplayName("Coming up")
         .description("The next days a capsule opens or echoes. It shows dates only, never what is in a capsule.")
@@ -65,15 +68,20 @@ extension UpcomingDates {
 
 struct ComingUpView: View {
     @Environment(\.widgetFamily) private var family
+    @ScaledMetric(relativeTo: .subheadline) private var glyphWidth: CGFloat = 20
     let entry: ComingUpEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Coming up")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+        // At large text sizes the title is the first thing to go.
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Coming up")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                content
+            }
             content
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .containerBackground(.fill.tertiary, for: .widget)
@@ -88,7 +96,11 @@ struct ComingUpView: View {
             } else if family == .systemSmall {
                 ForEach(items, id: \.self) { large($0) }
             } else {
-                ForEach(items, id: \.self) { row($0) }
+                // Then the word "Opens" or "Echo", which the glyph beside it also says.
+                ViewThatFits(in: .horizontal) {
+                    rows(items, namingKind: true)
+                    rows(items, namingKind: false)
+                }
             }
         } else {
             message("Open Soundpost to show your dates here.")
@@ -98,54 +110,67 @@ struct ComingUpView: View {
     private func message(_ text: LocalizedStringKey) -> some View {
         Text(text)
             .font(.subheadline)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.7)
     }
 
     private func large(_ item: UpcomingDates.Item) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            glyph(item)
-                .font(.title2)
+            HStack(spacing: 4) {
+                glyph(item)
+                kind(item)
+            }
+            .font(.subheadline)
             Text(day(item))
                 .font(.title3.weight(.semibold))
+                .minimumScaleFactor(0.45) // "2028年12月28日" on the narrowest phone
             Text(UpcomingDates.distance(from: entry.date, to: item.date))
                 .font(.subheadline)
-            kind(item)
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(0.6)
         .privacySensitive()
         .accessibilityElement(children: .combine)
     }
 
-    private func row(_ item: UpcomingDates.Item) -> some View {
-        HStack(spacing: 8) {
-            glyph(item)
-                .frame(width: 20)
-            Text(day(item))
-                .fontWeight(.semibold)
-            kind(item)
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 4)
-            Text(UpcomingDates.distance(from: entry.date, to: item.date))
+    private func rows(_ items: [UpcomingDates.Item], namingKind: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(items, id: \.self) { item in
+                HStack(spacing: 8) {
+                    glyph(item)
+                        .frame(width: glyphWidth)
+                    Text(day(item))
+                        .fontWeight(.semibold)
+                    if namingKind {
+                        kind(item)
+                    }
+                    Spacer(minLength: 4)
+                    Text(UpcomingDates.distance(from: entry.date, to: item.date))
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
         .font(.subheadline)
         .lineLimit(1)
-        .minimumScaleFactor(0.7)
+        .minimumScaleFactor(0.6)
         .privacySensitive()
-        .accessibilityElement(children: .combine)
     }
 
-    /// The same two glyphs and words as the app's own "Coming up" strip.
+    /// The same two glyphs and words as the app's own "Coming up" strip. VoiceOver reads
+    /// the word from the glyph, which is always there.
     private func glyph(_ item: UpcomingDates.Item) -> some View {
         Image(systemName: item.kind == .seal ? "lock.fill" : "bell.badge")
             .foregroundStyle(.secondary)
             .widgetAccentable()
-            .accessibilityHidden(true)
+            .accessibilityLabel(kindName(item))
     }
 
     private func kind(_ item: UpcomingDates.Item) -> some View {
+        kindName(item)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+    }
+
+    private func kindName(_ item: UpcomingDates.Item) -> Text {
         item.kind == .seal ? Text("Opens") : Text("Echo")
     }
 

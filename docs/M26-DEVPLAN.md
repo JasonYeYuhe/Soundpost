@@ -30,9 +30,10 @@ before it ships.
    build for a device can be signed with these entitlements, so **this branch is not merged**: master
    must stay able to make a release.
 2. All jobs green on the branch, and the widget looked at in both sizes, in three languages, at the
-   largest text size, in its two empty states.
+   largest text size, in its two empty states. **The view: seen (§5). Still to see: the widget added to a
+   real Home Screen**, which is also the first time the extension reads the app's file there.
 3. **The upgrade test**: 1.14.x with capsules in it, updated to this build, still shows them. The pin
-   says it will; this is the first build in which the pin matters.
+   says it will; this is the first build in which the pin matters. **Seen on iOS 18.5 (§5).**
 4. An archive passes `verify-archive.sh`, which now also reads what each binary is signed with.
 
 ## 4. What guards it
@@ -66,3 +67,31 @@ before it ships.
   Nothing here touches that code, a single sum over the library; the same test read 4.58×, 6.12× and 6.27×
   on the three runs before, and 5.28× on the rerun, which passed all 801. The limit stays at 8 (a scan is
   about 16); that one figure is now sampled in three alternating rounds.
+- **2026-12-23, `aa01dee`.** Green on both: 51257414883 (iOS 27) and 51257407388 (iOS 18.5), 801 tests each;
+  the storage figure read 3.95× and 4.35×.
+- **2026-12-23, H2 / S0: the push arrives.** Jason asked for it to be done without his phone. A Debug
+  build of 1.14.1 on the iOS 18.5 simulator, with one local change that was never committed: a random test
+  user key, because a simulator has no iCloud account and so never registers. A capsule was sealed in the
+  app to 25 December; the server had its job at once (`pending`, 09:00 Asia/Tokyo). Only that row was moved
+  to three minutes ahead. With the app killed and the screen locked, the job was `sent` at 14:54:01 JST, on
+  the first cron pass after it fell due, no failed attempts, and "A capsule has resurfaced" was on the Lock
+  Screen at the same second. Opening it went to that capsule, still sealed. The test user's rows were then
+  deleted with the app's own "Delete my cloud data" call: 0 jobs and 0 devices left, the other jobs
+  untouched, and one opt-out marker for the random key, which is how that call works.
+  **What it does not prove:** the production APNs host (a Debug build registers with the sandbox), a real
+  iCloud identity, or two devices. Those still need a phone with the App Store build.
+- **2026-12-23, the upgrade test.** On the same simulator this branch was installed over 1.14.1 holding two
+  capsules, one sealed and one with an echo. Both were still there, the sealed one still sealed;
+  `default.store` had not moved, and the App Group held `upcoming-dates.json` (two dates, two kinds) and
+  nothing else. The two capsules were made in code: the Mac's microphone prompt could not be answered.
+- **2026-12-23, the strip and the widget disagreed.** The gallery's "Coming up" said "in 1 day" on the 23rd
+  about the 25th, and "in 1 week" for nine days: it counted 24-hour periods, as the shipped versions do. It
+  now uses `UpcomingDates.distance`, and read "in 2 days" and "in 9 days".
+- **2026-12-23, the widget's view.** Drawn at 158 pt and 148 pt in a throwaway app, from this file with one
+  line changed (the size comes in from outside), in three languages. At the largest text size the first
+  version cut dates ("Jan 2…") and let a glyph out of its frame. Now the title goes first, then the word
+  beside the glyph (VoiceOver still reads it), the text stops growing at the first accessibility size, and
+  the longest date, "2028年12月28日", is whole on the narrowest phone.
+- **2026-12-23, why not on a Home Screen.** On this Mac, that afternoon, with its screen locked, no
+  simulator could start an extension: on iOS 18.5 Apple's own Maps and Photos widgets timed out after 15 s
+  like ours, and the `iPhone 17 Pro` (iOS 27.0) stopped on the Apple logo twice. The cause was not found.
