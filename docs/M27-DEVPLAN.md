@@ -151,4 +151,22 @@ Then, for 1.15.0:
 
 ## 8. Record
 
-(empty)
+- **2026-12-26, the state checked again.** 1.14.1 (28) still `WAITING_FOR_REVIEW`; `2b138f0` green on both workflows;
+  no Sentry issue for 1.14.0; 20 GB free, so no simulator is booted. `iPhone 17 Pro` was already running and its lock
+  was free.
+- **2026-12-26, S1.** The reveal counts calendar days: `ResurfaceView.elapsedPhrase` now goes through
+  `UpcomingDates.distance`, which also handles the past ("yesterday", "14 days ago", "8 months ago").
+  - **§4's table is wrong on one point.** An echo's notification opens the capsule's page, not the reveal
+    (`CapsuleOpenRoute`), and a seal's notification gives no count. So nobody saw "14 days ago" lead to "1 week
+    ago". The reveal was still wrong by itself: yesterday evening read "13 hours ago".
+  - "today" can happen (a capsule can be sealed until later the same day), so the sentence has to take it. In
+    Japanese に does not follow 昨日 or 今日, so that sentence is now 「この音を残したのは%@です」. English and
+    Chinese read right unchanged.
+  - **A second cause of the same error.** Counts started from the beginning of the day, which is 01:00 where the
+    clocks skip midnight (Chile, Egypt, Lebanon, the Azores, Cuba): everything recorded on that day was one day
+    short, everywhere the app counts. Both ends are now taken at noon, as `Almanac` already did.
+  - English plurals for the three echo notifications and the capture screen. "%lld days" on the Pro screen has
+    none: that screen is hidden.
+  - `SoundSummaryWriter` only puts the phrase in its prompt; nothing parses it.
+  - 801 → 806 tests. All five new ones failed with the old arithmetic, the start of the day and the old catalog
+    put back. Clean local build, no warnings. Floors 806 / 806 / Python 203.

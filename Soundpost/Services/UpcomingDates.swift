@@ -59,20 +59,31 @@ struct UpcomingDates: Codable, Equatable, Sendable {
         return Set([now] + midnights + arrivals).sorted()
     }
 
-    /// "tomorrow", "in 28 days", "in 2 years": counted on the calendar, like every other
-    /// day count in the app (`SealClock.calendarDays`), not in 24-hour periods.
+    /// "tomorrow", "in 28 days", "in 2 years", and for a past date "yesterday", "14 days ago":
+    /// counted on the calendar, like every other day count in the app
+    /// (`SealClock.calendarDays`), not in 24-hour periods.
     static func distance(from now: Date, to date: Date, calendar: Calendar = .current,
                          locale: Locale = .autoupdatingCurrent) -> String {
-        let apart = calendar.dateComponents([.year, .month, .day], from: calendar.startOfDay(for: now),
-                                            to: calendar.startOfDay(for: date))
+        let apart = calendarDistance([.year, .month, .day], from: now, to: date, calendar: calendar)
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .full
         formatter.locale = locale
         formatter.calendar = calendar
-        // Named only for today and tomorrow. "next month" and "next year" would be wrong for
-        // a date a month and some days, or a year and some months, away.
-        let isNear = (apart.year ?? 0) == 0 && (apart.month ?? 0) == 0 && (apart.day ?? 0) <= 1
+        // Named only for yesterday, today and tomorrow. "next month" and "last year" would be
+        // wrong for a date a month and some days, or a year and some months, away.
+        let isNear = (apart.year ?? 0) == 0 && (apart.month ?? 0) == 0 && abs(apart.day ?? 0) <= 1
         formatter.dateTimeStyle = isNear ? .named : .numeric
         return formatter.localizedString(from: isNear ? DateComponents(day: apart.day ?? 0) : apart)
+    }
+
+    /// How far apart two dates are on the calendar, whatever the hour of each: both are taken
+    /// at noon. Not at the start of the day, which is 01:00 where the clocks skip midnight
+    /// (Chile, Egypt): every count from such a day came out one short.
+    static func calendarDistance(_ units: Set<Calendar.Component>, from start: Date, to end: Date,
+                                 calendar: Calendar) -> DateComponents {
+        func noon(_ date: Date) -> Date {
+            calendar.date(bySettingHour: 12, minute: 0, second: 0, of: date) ?? date
+        }
+        return calendar.dateComponents(units, from: noon(start), to: noon(end))
     }
 }

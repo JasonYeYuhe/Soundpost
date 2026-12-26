@@ -69,4 +69,13 @@ struct SealClockTests {
         let end = cal.date(from: DateComponents(year: 2026, month: 3, day: 9, hour: 9))!
         #expect(SealClock.calendarDays(from: start, to: end, calendar: cal) == 2)
     }
+
+    /// Santiago's clocks skip midnight on 6 September 2026, so that day starts at 01:00.
+    /// Counted from the start of the day, everything recorded on it was one day short.
+    @Test func calendarDaysCountsFromADayWithoutMidnight() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Santiago")!
+        let start = cal.date(from: DateComponents(year: 2026, month: 9, day: 6, hour: 15))!
+        let end = cal.date(from: DateComponents(year: 2026, month: 9, day: 20, hour: 9))!
+        #expect(SealClock.calendarDays(from: start, to: end, calendar: cal) == 14)
+    }
 }

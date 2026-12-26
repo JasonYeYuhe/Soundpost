@@ -214,11 +214,14 @@ struct ResurfaceView: View {
                                    listening: listeningEnabled && hasStanding)
     }
 
-    /// Localized elapsed time since capture, e.g. "8 months ago" / "8か月前".
-    private var elapsedPhrase: String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: capsule.createdAt, relativeTo: .now)
+    private var elapsedPhrase: String { Self.elapsedPhrase(since: capsule.createdAt) }
+
+    /// How long ago it was captured, e.g. "8 months ago" / "8か月前", in calendar days. It was
+    /// elapsed time, so a sound from yesterday evening was "13 hours ago" and one from 14 days
+    /// before was "1 week ago".
+    static func elapsedPhrase(since capture: Date, now: Date = .now, calendar: Calendar = .current,
+                              locale: Locale = .autoupdatingCurrent) -> String {
+        UpcomingDates.distance(from: now, to: capture, calendar: calendar, locale: locale)
     }
 
     /// Deliberate flip (replacing the silent `markOpenedIfResurfaced`), fire the

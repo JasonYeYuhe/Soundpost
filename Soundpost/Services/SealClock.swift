@@ -35,9 +35,6 @@ enum SealClock {
     /// after nine the last period is never complete, and counting periods said one day
     /// too few: Dec 17 to Dec 29 read "11 days".
     static func calendarDays(from start: Date, to end: Date, calendar: Calendar = .current) -> Int {
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end)
-        ).day
-        return max(1, days ?? 1)
+        max(1, UpcomingDates.calendarDistance([.day], from: start, to: end, calendar: calendar).day ?? 1)
     }
 }
