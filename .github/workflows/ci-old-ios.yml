@@ -9,6 +9,10 @@ name: CI (iOS 18.5)
 # building Xcode's testing frameworks (scripts/ci/package_test_products.py).
 #
 # The warning gate and the other gates stay in ci.yml: same source, same compiler.
+#
+# Built with the actor data-race checks on (M27 S2). Since 27.3 the compiler no longer checks a
+# main-actor closure handed on as a plain `() -> Void`, so the M24 S1 mistake would run on the
+# wrong queue in silence; with the flag it stops the test process, as it used to.
 
 on:
   push:
@@ -63,9 +67,18 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 \
+            OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -enable-actor-data-race-checks' \
             CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" \
             PROVISIONING_PROFILE_SPECIFIER="" DEVELOPMENT_TEAM="" \
             ${LOCAL_BUILD_ARGS[@]+"${LOCAL_BUILD_ARGS[@]}"}
+
+      # The flag is a frontend one: a later Xcode could stop honouring it without an error. The app
+      # had 5,416 of these calls with it (2026-12-26) and 1,108 without.
+      - name: Assert the race checks are in the app
+        run: |
+          CALLS="$(otool -tV "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Soundpost.app/Soundpost.debug.dylib" | grep -cE 'bl.*(isCurrentExecutor|xpectedExecutor)' || true)"
+          echo "$CALLS calls to the executor check"
+          [ "$CALLS" -ge 3000 ]
 
       - name: Pack the products with this Xcode's testing frameworks
         run: |

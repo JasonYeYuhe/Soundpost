@@ -181,3 +181,21 @@ Then, for 1.15.0:
   same version would blur them.
 - **2026-12-26, S5 not done.** Under 30 GB free. The four screenshots carry over.
 - **2026-12-26, the version.** 1.15.0 (29) at the project level, Debug and Release, with the notes.
+  `0e7d073` green: 51906720779 (iOS 27) and 51906720873 (iOS 18.5), 806 each, Python 204.
+- **2026-12-26, S1 on a screen.** On `iPhone 17 Pro` (already running), in Japanese, with the demo data changed for the
+  look and put back: a capsule recorded at 20:00 the day before opens on 「この音を残したのは昨日です」, one line.
+- **2026-12-26, S2: no race found.** Branch `ci/race-checks`, runs 51905969339 and 51908519484: a Debug build with
+  `-enable-actor-data-race-checks`, run on iOS 27 and on iOS 18.5.
+  - 806 of 806 tests on each, no crash, and no "data race detected" line. Then the app over the demo data, 12 s on
+    each of the six store screens (gallery, detail, search, capture, settings, doors): still running every time.
+  - **The run can fail.** The control is the S1 mistake: a main-actor closure handed on as `() -> Void` and run on a
+    global queue. It stopped the test process on both systems, in `closure #1 in RaceControl.make(the:)`.
+  - What 27.3 leaves out, more exactly than M25 S3.1 had it: the check is missing from a `() -> Void` closure (Photos'
+    change block) and still emitted in one that takes an argument and returns a value (`UIColor`'s provider).
+  - Not covered: recording, the share and export sheets, and the widget extension, which no test here runs.
+  - The first run counted nothing on iOS 27. The branch had asked for parallel testing, which clones the simulator and
+    prints another log; its 806 passes were counted by hand, and the second run is the proper one.
+  - **Kept.** `ci-old-ios.yml` now builds with the flag on every push, at no extra time. A step fails if the app holds
+    fewer than 3,000 of these calls (5,416 with the flag, 1,108 without), so a later Xcode cannot drop it in silence.
+  - `ci/race-checks` holds the control and is not to be merged. It is deleted on Jason's word.
+- **Left before the upload:** 1.14.1 released (Jason's 「发布」), and his yes to the three-language text. Then §6.
