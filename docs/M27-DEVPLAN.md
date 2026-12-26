@@ -174,8 +174,8 @@ Then, for 1.15.0:
 - **2026-12-26, S4.** The widget's line is in the three descriptions, and `check-store-metadata.py` asks for it by the
   widget's own name (`coming-up-widget`). The new Python test removes that line and leaves the launcher's: the old
   gate passed all three languages, the new one fails each. Python floor 203 → 204. What's New is §5's draft with one
-  measure word changed in Chinese (哪个胶囊 → 哪一枚胶囊, as the description says it). **Jason has not approved the
-  text yet.**
+  measure word changed in Chinese (哪个胶囊 → 哪一枚胶囊, as the description says it). Jason approved the text in
+  all three languages on 2026-12-26.
 - **2026-12-26, S3 dropped.** Nothing in Sentry asks for it (the one hang on record is from 2026-11-10). 1.15.0 is the
   first build with an App Group and its reports are to be read for that; changing how hangs are reported in the
   same version would blur them.
@@ -197,5 +197,9 @@ Then, for 1.15.0:
     prints another log; its 806 passes were counted by hand, and the second run is the proper one.
   - **Kept.** `ci-old-ios.yml` now builds with the flag on every push, at no extra time. A step fails if the app holds
     fewer than 3,000 of these calls (5,416 with the flag, 1,108 without), so a later Xcode cannot drop it in silence.
-  - `ci/race-checks` holds the control and is not to be merged. It is deleted on Jason's word.
-- **Left before the upload:** 1.14.1 released (Jason's 「发布」), and his yes to the three-language text. Then §6.
+  - `ci/race-checks` held the control and was never to be merged. Deleted 2026-12-26 with Jason's yes; its tip was
+    `ae0a28d`.
+  - `47ae67b` green: 51910044737 (iOS 27, Python 204) and 51910044763 (iOS 18.5, 5,406 of the calls), 806 each.
+- **2026-12-26, Jason's answer: 「可以的 没问题 直接发就行」.** Taken as: the text is approved; 1.14.1 is released as
+  soon as Apple approves it, without asking again; then 1.15.0 is uploaded and submitted. 1.15.0's own release still
+  waits for his 「发布」. 1.14.1 was still `WAITING_FOR_REVIEW` when he said it.
