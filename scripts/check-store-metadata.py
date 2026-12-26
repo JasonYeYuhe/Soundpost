@@ -36,6 +36,8 @@ CLAIMS = {
         # M22: claimed only because both ship in 1.12.0 (plan §4F).
         "widget":          ["widget"],
         "control-center":  ["Control Center"],
+        # M27: the second widget, by its own name — the launcher's line has "widget" too.
+        "coming-up-widget": ['"Coming up" widget'],
     },
     "ja": {
         "listening":  ["聞き取って", "聞き取り"],
@@ -46,6 +48,7 @@ CLAIMS = {
         "capture-doors":   ["Siri、ショートカット"],
         "widget":          ["ウィジェット"],
         "control-center":  ["コントロールセンター"],
+        "coming-up-widget": ["「もうすぐ」ウィジェット"],
     },
     "zh-Hans": {
         # Distinct phrases per claim. `只在设备上聆听` used to satisfy both, so one
@@ -59,6 +62,7 @@ CLAIMS = {
         "capture-doors":   ["Siri、快捷指令"],
         "widget":          ["小组件"],
         "control-center":  ["控制中心"],
+        "coming-up-widget": ["小组件「即将到来」"],
     },
 }
 

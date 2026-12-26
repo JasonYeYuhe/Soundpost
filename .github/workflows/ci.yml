@@ -37,7 +37,7 @@ concurrency:
 # deliberately when tests are added; never lower one to make a run pass.
 env:
   MIN_TESTS: "806"
-  MIN_PY_TESTS: "203"
+  MIN_PY_TESTS: "204"
 
 jobs:
   test:

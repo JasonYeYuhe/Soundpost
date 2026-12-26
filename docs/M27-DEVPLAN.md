@@ -170,3 +170,14 @@ Then, for 1.15.0:
   - `SoundSummaryWriter` only puts the phrase in its prompt; nothing parses it.
   - 801 → 806 tests. All five new ones failed with the old arithmetic, the start of the day and the old catalog
     put back. Clean local build, no warnings. Floors 806 / 806 / Python 203.
+  - `a13e64a` green: 51905379233 (iOS 27) and 51905379242 (iOS 18.5), 806 each.
+- **2026-12-26, S4.** The widget's line is in the three descriptions, and `check-store-metadata.py` asks for it by the
+  widget's own name (`coming-up-widget`). The new Python test removes that line and leaves the launcher's: the old
+  gate passed all three languages, the new one fails each. Python floor 203 → 204. What's New is §5's draft with one
+  measure word changed in Chinese (哪个胶囊 → 哪一枚胶囊, as the description says it). **Jason has not approved the
+  text yet.**
+- **2026-12-26, S3 dropped.** Nothing in Sentry asks for it (the one hang on record is from 2026-11-10). 1.15.0 is the
+  first build with an App Group and its reports are to be read for that; changing how hangs are reported in the
+  same version would blur them.
+- **2026-12-26, S5 not done.** Under 30 GB free. The four screenshots carry over.
+- **2026-12-26, the version.** 1.15.0 (29) at the project level, Debug and Release, with the notes.

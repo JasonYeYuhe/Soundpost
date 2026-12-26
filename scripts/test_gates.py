@@ -439,6 +439,19 @@ class VersionTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(f"release_notes-{version}.txt", r.stderr)
 
+    def test_the_launchers_line_does_not_stand_in_for_the_coming_up_widget(self):
+        """M27: both widgets' lines say "widget", so the second needs its own name in the check."""
+        for locale, name in (("en-US", "Coming up"), ("ja", "もうすぐ"), ("zh-Hans", "即将到来")):
+            with self.subTest(locale):
+                VersionTests.setUp(self)
+                path = os.path.join(self.tree.dir, "metadata", locale, "description.txt")
+                with open(path, encoding="utf-8") as f:
+                    lines = f.read().split("\n")
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("\n".join(line for line in lines if name not in line))
+                r = self.tree.run(sys.executable, STORE)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(f"{locale}/description.txt makes no 'coming-up-widget' claim", r.stderr)
 
 
 # The M8 promotional text — what the repo held until M23 §4H. It passed the old gate.
