@@ -203,3 +203,15 @@ Then, for 1.15.0:
 - **2026-12-26, Jason's answer: 「可以的 没问题 直接发就行」.** Taken as: the text is approved; 1.14.1 is released as
   soon as Apple approves it, without asking again; then 1.15.0 is uploaded and submitted. 1.15.0's own release still
   waits for his 「发布」. 1.14.1 was still `WAITING_FOR_REVIEW` when he said it.
+- **2026-12-28, 1.14.1 (28) released.** Apple approved it (seen 14:38 JST); live since 05:39:01 UTC, and the public
+  App Store lookup answers 1.14.1. `asc.py release` takes only the project's own version, and master already said
+  1.15.0, so it was run from a copy of the tag: `git archive v1.14.1-b28 scripts
+  Soundpost.xcodeproj/project.pbxproj | tar -x -C <empty dir>`. Raising the version before the previous one is out
+  always needs this.
+- **2026-12-28, 1.15.0 (29) uploaded and submitted.** Built from `9b0f38e` (51919280135 and 51919280172 green), tag
+  `v1.15.0-b29`, preflight with no override. dSYMs of the app and the widget are in Sentry; the `Sentry.framework`
+  dSYM warning is the known one. The text read back from App Store Connect is the approved text in all three
+  languages. Read from Apple's copy of the build: `aps-environment` production, CloudKit Production, the App Group on
+  both the app and the widget. Submission `6763bb31-59ed-4b88-841b-d997998732c5`, 05:44:48 UTC,
+  `WAITING_FOR_REVIEW`, MANUAL.
+- **Left:** Jason's 「发布」 once Apple approves 1.15.0. Then Sentry for `com.soundpost.Soundpost@1.15.0+29` (§6.7).
