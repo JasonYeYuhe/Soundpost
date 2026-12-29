@@ -284,6 +284,19 @@ struct VideoExporterTests {
         }
     }
 
+    /// A capsule from before the audio moved into the store: its sound is only a file.
+    @Test func theSoundComesFromTheLegacyFileWhenThereIsNoBlob() throws {
+        let fixture = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.root) }
+        let audioStore = AudioStore(directory: fixture.root.appending(path: "audio", directoryHint: .isDirectory))
+        let fileName = try TestSupport.writeSineClip(into: audioStore, seconds: 0.5)
+        fixture.capsule.audioData = nil
+        fixture.capsule.audioFileName = fileName
+
+        let input = try VideoExporter.input(for: fixture.capsule, in: fixture.workspace, audioStore: audioStore)
+        #expect(try Data(contentsOf: input.audioURL) == Data(contentsOf: audioStore.url(for: fileName)))
+    }
+
     // MARK: - The video card
 
     @Test func theVideoCardDropsTheDecorativeWaveform() throws {

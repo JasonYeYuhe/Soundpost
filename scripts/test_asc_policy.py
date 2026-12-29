@@ -358,7 +358,7 @@ class CheckSubmittableTests(unittest.TestCase):
         args = dict(version=manual(), build={'processingState': 'VALID', 'usesNonExemptEncryption': False},
                     whats_new={'en-US': 'x', 'ja': 'x', 'zh-Hans': 'x'},
                     display_types={l: {'APP_IPHONE_67': 4} for l in ('en-US', 'ja', 'zh-Hans')},
-                    age_gaps=[])
+                    age_gaps=[], listing=[])
         args.update(over)
         return asc_policy.submittable_problems(**args)
 
@@ -411,6 +411,59 @@ class CheckSubmittableTests(unittest.TestCase):
         self.assertIn("What's New is empty in ja", problems)
         problems = self.good(build={'processingState': 'PROCESSING', 'usesNonExemptEncryption': None})
         self.assertEqual(len(problems), 2)
+
+
+class ListingTests(unittest.TestCase):
+    """M28 S2: the name and subtitle, which no command sent and nothing compared until 1.16.0."""
+
+    LIVE = app_info('live', 'READY_FOR_DISTRIBUTION')
+
+    def test_a_draft_version_gives_the_app_info_that_is_not_live(self):
+        infos = [self.LIVE, app_info('next', 'PREPARE_FOR_SUBMISSION')]
+        self.assertEqual(asc_policy.listing_app_info(version('1.16.0', 'PREPARE_FOR_SUBMISSION'), infos)['id'], 'next')
+
+    def test_a_version_in_review_keeps_its_name(self):
+        """2026-12-29: 1.15.0 was in review, and the app info that was not live was 1.15.0's."""
+        infos = [self.LIVE, app_info('1.15.0s', 'WAITING_FOR_REVIEW')]
+        with self.assertRaises(Refusal) as caught:
+            asc_policy.listing_app_info(version('1.15.0', 'WAITING_FOR_REVIEW'), infos)
+        self.assertIn('1.15.0', str(caught.exception))
+        for state in ('IN_REVIEW', 'PENDING_DEVELOPER_RELEASE', 'READY_FOR_SALE'):
+            with self.subTest(state), self.assertRaises(Refusal):
+                asc_policy.listing_app_info(version('1.15.0', state), infos)
+
+    def test_a_draft_beside_another_versions_app_info_is_refused(self):
+        # The version alone is not enough: the app info has a state of its own.
+        with self.assertRaises(Refusal):
+            asc_policy.listing_app_info(version('1.16.0', 'PREPARE_FOR_SUBMISSION'),
+                                        [self.LIVE, app_info('1.15.0s', 'PENDING_RELEASE')])
+
+    def test_the_patch_body_is_the_name_and_subtitle_only(self):
+        self.assertEqual(asc_policy.listing_attributes({'name': 'N', 'subtitle': 'S', 'keywords': 'k'}),
+                         {'name': 'N', 'subtitle': 'S'})
+        for bad in ({'name': '', 'subtitle': 'S'}, {'name': 'N', 'subtitle': ' '}, {'name': 'N'}):
+            with self.subTest(bad), self.assertRaises(Refusal):
+                asc_policy.listing_attributes(bad)
+
+    def test_a_field_that_differs_from_the_repo_is_a_problem_in_its_language(self):
+        repo = {l: {'name': 'N', 'subtitle': 'S', 'keywords': 'k', 'description': 'd', 'whatsNew': 'w'}
+                for l in ('en-US', 'ja', 'zh-Hans')}
+        self.assertEqual(asc_policy.listing_differences(repo, repo), [])
+        # What the store held until 1.16.0: a subtitle the repo never had.
+        store = dict(repo, ja=dict(repo['ja'], subtitle='音の記憶とボイスジャーナル'))
+        found = asc_policy.listing_differences(repo, store)
+        self.assertEqual(len(found), 1)
+        self.assertIn('ja', found[0])
+        self.assertIn('subtitle', found[0])
+        for field in repo['ja']:
+            with self.subTest(field):
+                self.assertEqual(len(asc_policy.listing_differences(repo, dict(repo, ja=dict(repo['ja'], **{field: None})))), 1)
+        # A language the store does not have at all is five differences, not none.
+        self.assertEqual(len(asc_policy.listing_differences(repo, {'en-US': repo['en-US'], 'ja': repo['ja']})), 5)
+
+    def test_a_difference_stops_a_submission(self):
+        good = CheckSubmittableTests().good
+        self.assertEqual(good(listing=['ja: subtitle differs']), ['ja: subtitle differs'])
 
 
 class AnalyticsRequestTests(unittest.TestCase):
@@ -690,7 +743,8 @@ class AscUsesThePolicyTests(unittest.TestCase):
                     fn.body[0].value, ast.Constant) else fn.body[1]
                 self.assertIn('assert_soundpost_app', _calls(first), f'{name} does not check the app first')
         problems = _function(self.tree, 'submittable_problems')
-        for rule in ('asc_policy.editable_app_info', 'asc_policy.age_rating_gaps', 'asc_policy.submittable_problems'):
+        for rule in ('asc_policy.editable_app_info', 'asc_policy.age_rating_gaps', 'asc_policy.submittable_problems',
+                     'asc_policy.listing_differences', 'repo_listing'):
             self.assertIn(rule, _calls(problems))
         self.assertIn('ageRatingDeclaration', ast.unparse(problems))
 
@@ -724,6 +778,22 @@ class AscUsesThePolicyTests(unittest.TestCase):
                  and n.func.id == 'get' and n.lineno > writes[0].lineno]
         self.assertTrue(reads, 'cmd_promo does not read the value back')
         self.assertIn('promotionalText', _string_constants(promo))
+
+    def test_listing_writes_two_fields_of_a_draft_and_reads_them_back(self):
+        fn = _function(self.tree, 'cmd_listing')
+        writes = self._writes(fn)
+        self.assertEqual([ast.unparse(w.func) for w in writes], ['patch'],
+                         'cmd_listing must send exactly one kind of PATCH and never create a localization')
+        self.assertIn('/v1/appInfoLocalizations/', ast.unparse(writes[0]))
+        self.assertIn('asc_policy.listing_attributes', _calls(fn))
+        # The guards, in order, all before the write.
+        lines = [next(n.lineno for n in ast.walk(fn) if isinstance(n, ast.Call) and ast.unparse(n.func) == name)
+                 for name in ('assert_soundpost_app', 'editable_version', 'guard_not_in_review',
+                              'asc_policy.listing_app_info')]
+        self.assertEqual(lines, sorted(lines))
+        self.assertLess(lines[-1], writes[0].lineno)
+        self.assertTrue([n for n in ast.walk(fn) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'get'
+                         and n.lineno > writes[0].lineno], 'cmd_listing does not read the values back')
 
     def test_a_refusal_exits_non_zero(self):
         main = _function(self.tree, 'main')

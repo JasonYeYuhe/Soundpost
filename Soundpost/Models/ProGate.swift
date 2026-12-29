@@ -10,9 +10,12 @@ import Foundation
 /// **A `ProGate` only ever describes what a *new* Pro action may do.** It is never
 /// consulted to revoke, hide, or invalidate already-created content — that
 /// structural lapse-safety (M11 §1.2/§4D) is why a lapsed annual can never lock a
-/// memory: nothing re-reads `isPro` over stored capsules, applied themes, or
-/// exported files. The gate caps only the *start* of a new recording / export /
-/// theme choice.
+/// memory: nothing re-reads `isPro` over stored capsules or applied themes. The gate
+/// caps only the *start* of a new recording or theme choice.
+///
+/// **Sharing is not here** (M28 S1). It was Pro from M11 to 1.15.0, and since Pro has
+/// never been on sale nobody could use it. From 1.16.0 anyone may share an open capsule
+/// as a picture or a video, for good (Jason's D1): do not gate it again.
 struct ProGate: Equatable, Sendable {
     let isPro: Bool
 
@@ -24,10 +27,6 @@ struct ProGate: Equatable, Sendable {
     /// (M11 §4D): a clip recorded while Pro stays fully playable forever, even if
     /// Pro later lapses — this cap governs only the next recording.
     var maxRecordingDuration: TimeInterval { isPro ? 300 : 60 }
-
-    /// Whether the export / share affordance is offered. Gating guards only
-    /// *starting* an export; an already-exported file is the user's to keep.
-    var canExport: Bool { isPro }
 
     /// Card themes the user may *choose*. Free keeps the base `.classic` look; Pro
     /// unlocks the full pack. An already-applied theme keeps rendering after a
@@ -89,7 +88,7 @@ struct ProGate: Equatable, Sendable {
 /// Pro was built in M11 to ship dormant: the paywall and every entry point went out
 /// in the binary, and the products were never completed in App Store Connect. So
 /// `isPro` has been false for every user of every release since, and each Pro
-/// affordance was a dead end — tap Export & share, meet a paywall with nothing on it
+/// affordance was a dead end — tap Export & share (Pro then), meet a paywall with nothing on it
 /// to buy. App Review found it under Guideline 2.1(b) ("references to subscriptions
 /// … not submitted for review") and 3.1.2(c) (no Terms of Use link for a
 /// subscription it could see). Both are the same fact: the app offered something it
@@ -126,9 +125,7 @@ struct ProGate: Equatable, Sendable {
 /// ### What it deliberately does not change
 ///
 /// The limits. A free recording is still capped at 60 seconds, which is what the store
-/// listing already says ("Capture up to a minute"). Export stays unavailable to free
-/// users rather than becoming free — hiding the door is reversible, and giving the
-/// feature away is not.
+/// listing already says ("Capture up to a minute").
 struct ProOffer: Equatable, Sendable {
     /// **Flip only in the release that submits the Pro products alongside its binary.**
     /// `ProOfferTests.proIsNotOnSaleInThisBuild` pins the value, so changing it is a

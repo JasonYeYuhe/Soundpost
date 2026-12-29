@@ -42,7 +42,6 @@ struct LapseSafetyTests {
         #expect(!lapsed.canUse(.outlined))
         // 4) The only thing the lapse changes: the cap on the NEXT recording.
         #expect(lapsed.maxRecordingDuration == 60)
-        #expect(lapsed.canExport == false)
 
         try? FileManager.default.removeItem(at: dir)
     }

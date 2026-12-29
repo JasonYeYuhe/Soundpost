@@ -439,6 +439,36 @@ class VersionTests(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn(f"release_notes-{version}.txt", r.stderr)
 
+    def _with(self, locale, field, text):
+        VersionTests.setUp(self)
+        with open(os.path.join(self.tree.dir, "metadata", locale, f"{field}.txt"), "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+        return self.tree.run(sys.executable, STORE)
+
+    def test_a_name_over_thirty_characters_fails(self):
+        self.assertEqual(self._with("en-US", "name", "S" * 30).returncode, 0)
+        r = self._with("en-US", "name", "S" * 31)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("en-US/name.txt is 31 characters, limit 30", r.stderr)
+
+    def test_a_keyword_the_name_or_subtitle_already_has_fails(self):
+        """M28: Apple indexes all three together, so the repeat is wasted room."""
+        for locale, keyword in (("en-US", "journal"), ("en-US", "Diary"), ("ja", "音日記"), ("ja", "録音"),
+                                ("zh-Hans", "声音日记"), ("zh-Hans", "未来的自己")):
+            with self.subTest(keyword):
+                r = self._with(locale, "keywords", f"rain,{keyword}")
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(f"{locale}/keywords.txt repeats {keyword!r}", r.stderr)
+        # English is matched by whole words: "sound" does not cover "soundscape".
+        self.assertEqual(self._with("en-US", "keywords", "soundscape,rain").returncode, 0)
+
+    def test_a_space_around_a_comma_in_the_keywords_fails(self):
+        for text in ("rain, wind", "rain ,wind"):
+            with self.subTest(text):
+                r = self._with("en-US", "keywords", text)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("en-US/keywords.txt has a space beside a comma", r.stderr)
+
     def test_the_launchers_line_does_not_stand_in_for_the_coming_up_widget(self):
         """M27: both widgets' lines say "widget", so the second needs its own name in the check."""
         for locale, name in (("en-US", "Coming up"), ("ja", "もうすぐ"), ("zh-Hans", "即将到来")):
@@ -452,6 +482,23 @@ class VersionTests(unittest.TestCase):
                 r = self.tree.run(sys.executable, STORE)
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn(f"{locale}/description.txt makes no 'coming-up-widget' claim", r.stderr)
+
+    def test_the_privacy_line_does_not_stand_in_for_the_sharing_line(self):
+        """M28: "unless you share one yourself" is in the privacy lines, so the feature's own
+        line is asked for by what it makes: a picture or a short video."""
+        for locale, line in (("en-US", "- Share a capsule"), ("ja", "- カプセルを画像"), ("zh-Hans", "- 把胶囊做成")):
+            with self.subTest(locale):
+                VersionTests.setUp(self)
+                path = os.path.join(self.tree.dir, "metadata", locale, "description.txt")
+                with open(path, encoding="utf-8") as f:
+                    lines = f.read().split("\n")
+                kept = [x for x in lines if not x.startswith(line)]
+                self.assertEqual(len(kept), len(lines) - 1)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("\n".join(kept))
+                r = self.tree.run(sys.executable, STORE)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn(f"{locale}/description.txt makes no 'sharing' claim", r.stderr)
 
 
 # The M8 promotional text — what the repo held until M23 §4H. It passed the old gate.

@@ -219,7 +219,7 @@ struct SettingsView: View {
         } header: {
             Text("Soundpost Pro")
         } footer: {
-            Text("Soundpost is free — capture, seal, resurface, back up, and receive every memory. Pro adds richer ways to make and share them, and never locks a memory.")
+            Text("Soundpost is free — capture, seal, resurface, share, back up, and receive every memory. Pro adds longer recordings, card themes and colours of your own, and never locks a memory.")
         }
     }
 

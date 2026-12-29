@@ -3,7 +3,7 @@
 
 M19 §4A / §10. Two things this guards, and neither was guarded before.
 
-**The limits.** Subtitle 30 characters, keywords 100, promotional text 170,
+**The limits.** Name and subtitle 30 characters, keywords 100, promotional text 170,
 description 4000. App Store Connect counts CHARACTERS; `wc -m` counts bytes unless
 the shell's locale happens to be UTF-8, and 11 Japanese characters measure as 33
 bytes. A length check that is wrong by 3x in exactly the two languages with the least
@@ -19,7 +19,7 @@ library is searchable by sound.
 """
 import re, sys, pathlib
 
-LIMITS = {"subtitle": 30, "keywords": 100, "promotional_text": 170, "description": 4000}
+LIMITS = {"name": 30, "subtitle": 30, "keywords": 100, "promotional_text": 170, "description": 4000}
 
 # Substrings, not sentences: the copy is free to change around them. Each list is
 # "at least one of these must appear", so a rewrite can pick different wording for
@@ -38,6 +38,8 @@ CLAIMS = {
         "control-center":  ["Control Center"],
         # M27: the second widget, by its own name — the launcher's line has "widget" too.
         "coming-up-widget": ['"Coming up" widget'],
+        # M28: free for everyone since 1.16.0. Not "share": the privacy lines say that too.
+        "sharing":         ["picture or a short video"],
     },
     "ja": {
         "listening":  ["聞き取って", "聞き取り"],
@@ -49,6 +51,7 @@ CLAIMS = {
         "widget":          ["ウィジェット"],
         "control-center":  ["コントロールセンター"],
         "coming-up-widget": ["「もうすぐ」ウィジェット"],
+        "sharing":         ["画像や短い動画"],
     },
     "zh-Hans": {
         # Distinct phrases per claim. `只在设备上聆听` used to satisfy both, so one
@@ -63,6 +66,7 @@ CLAIMS = {
         "widget":          ["小组件"],
         "control-center":  ["控制中心"],
         "coming-up-widget": ["小组件「即将到来」"],
+        "sharing":         ["图片或短视频"],
     },
 }
 
@@ -87,6 +91,23 @@ for locale in sorted(CLAIMS):
             failures.append(
                 f"{locale}/description.txt makes no '{claim}' claim "
                 f"(looked for {options!r})")
+
+# **No keyword twice** (M28 S2). Apple indexes the name, the subtitle and the keywords
+# together, so a keyword one of the first two already holds is room for nothing; so is a
+# space beside a comma. English is matched by whole words; Japanese and Chinese have no
+# word breaks, so there a keyword is matched anywhere in the text.
+for locale in sorted(CLAIMS):
+    texts = {}
+    for field in ("name", "subtitle", "keywords"):
+        path = root / locale / f"{field}.txt"
+        texts[field] = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+    if re.search(r"\s,|,\s", texts["keywords"]):
+        failures.append(f"{locale}/keywords.txt has a space beside a comma")
+    seen = (texts["name"] + "\n" + texts["subtitle"]).lower()
+    for keyword in filter(None, (k.strip() for k in texts["keywords"].split(","))):
+        pattern = re.escape(keyword.lower())
+        if re.search(rf"\b{pattern}\b" if locale == "en-US" else pattern, seen):
+            failures.append(f"{locale}/keywords.txt repeats {keyword!r}, which the name or subtitle already has")
 
 # **"Offline" only as "works offline", in promotional text** (M23 §4H). The M8 copy ended
 # "Private, offline, and honest by design" — true when the app never left the device, not

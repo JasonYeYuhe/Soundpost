@@ -135,7 +135,9 @@ struct MoodPalette: Equatable, Sendable {
     /// The colour to actually draw. Falls back to the mood's built-in (adaptive)
     /// tint, and to the app accent for a capsule with no mood at all.
     func tint(for mood: Mood?) -> Color {
-        guard let mood else { return .accentColor }
+        // The asset by name: a share card is drawn outside the app's window, where
+        // `Color.accentColor` is the system's blue.
+        guard let mood else { return Color(.accent) }
         if let override = overrides[mood] { return override.legible.color }
         return mood.defaultTint
     }

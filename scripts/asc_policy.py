@@ -354,6 +354,54 @@ def editable_app_info(app_infos):
     return candidates[0]
 
 
+# ── M28 S2: the name and subtitle ─────────────────────────────────────────────
+
+# Each listing field App Store Connect holds in every language, and the file it comes from.
+LISTING_FILES = {'name': 'name.txt', 'subtitle': 'subtitle.txt', 'keywords': 'keywords.txt',
+                 'description': 'description.txt', 'whatsNew': 'release_notes.txt'}
+
+LISTING_VERSION_STATES = ('PREPARE_FOR_SUBMISSION', 'REJECTED', 'DEVELOPER_REJECTED',
+                          'METADATA_REJECTED', 'INVALID_BINARY')
+LISTING_APP_INFO_STATES = ('PREPARE_FOR_SUBMISSION', 'REJECTED', 'DEVELOPER_REJECTED')
+
+
+def listing_app_info(version, app_infos):
+    """The app info whose name and subtitle `asc.py listing` may write, for `version`.
+
+    A name belongs to the app, not to a version. While one version is in review the app info
+    that is not live is THAT version's (1.15.0's, on 2026-12-29), so both states are checked.
+    """
+    if _state(version) not in LISTING_VERSION_STATES:
+        raise Refusal(f'Refusing to change the name or subtitle: v{_version_string(version)} is '
+                      f'{_state(version)}, not a draft.')
+    info = editable_app_info(app_infos)
+    state = info['attributes']['state']
+    if state not in LISTING_APP_INFO_STATES:
+        raise Refusal(f'Refusing to change the name or subtitle: the app info that is not live is '
+                      f'{state}, so it belongs to a version Apple already has.')
+    return info
+
+
+def listing_attributes(texts):
+    """The whole PATCH body `asc.py listing` sends for one language: name and subtitle."""
+    attributes = {field: (texts.get(field) or '').strip() for field in ('name', 'subtitle')}
+    empty = [field for field, text in attributes.items() if not text]
+    if empty:
+        raise Refusal(f'Refusing to send an empty {" and ".join(empty)}.')
+    return attributes
+
+
+def listing_differences(repo, store):
+    """Every listing field App Store Connect holds differently from the repo.
+
+    `repo`, `store`: {locale: {field: text}}. The subtitle had differed in all three
+    languages for months: no command sent it and nothing compared it.
+    """
+    return [f'{locale}: {field} in App Store Connect is not what metadata/{locale}/{LISTING_FILES[field]} says'
+            for locale in sorted(repo) for field in repo[locale]
+            if (store.get(locale, {}).get(field) or '').strip() != repo[locale][field]]
+
+
 def age_rating_gaps(attributes):
     """Every unanswered age-rating question: a null attribute, except the optional ones
     and a follow-up whose question was answered so that it does not apply."""
@@ -368,13 +416,14 @@ def age_rating_gaps(attributes):
     return gaps
 
 
-def submittable_problems(version, build, whats_new, display_types, age_gaps,
+def submittable_problems(version, build, whats_new, display_types, age_gaps, listing,
                          expected_type=SCREENSHOT_DISPLAY_TYPE):
     """Every reason `version` cannot be submitted — read-only, all of them at once.
 
     `build`: the attached build's attributes or None. `whats_new`: {locale: text}.
     `display_types`: {locale: {display type: image count}}. `age_gaps`: from
-    `age_rating_gaps` on the EDITABLE app info's declaration.
+    `age_rating_gaps` on the EDITABLE app info's declaration. `listing`: from
+    `listing_differences`.
     """
     problems = []
     if (version.get('attributes') or {}).get('releaseType') != MANUAL:
@@ -403,7 +452,7 @@ def submittable_problems(version, build, whats_new, display_types, age_gaps,
                 problems.append(f'{locale} still has a stale {t} set ({count} image(s))')
     for name in age_gaps:
         problems.append(f'age rating: {name} is unanswered on the editable app info')
-    return problems
+    return problems + list(listing)
 
 
 # ── M23 §4B.8: measurement ────────────────────────────────────────────────────

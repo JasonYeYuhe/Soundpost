@@ -158,11 +158,11 @@ struct ProOfferTests {
     // MARK: - Every door to the paywall asks
 
     /// The views that can open a paywall, and nothing else. A new one fails here until
-    /// someone decides it is gated — the unguarded `else` that shipped Export & share
-    /// to every free user was one line in a view nobody was looking at for this.
+    /// someone decides it is gated — the unguarded `else` that once led every free user
+    /// from Export & share to an empty paywall was one line in a view nobody was looking
+    /// at for this. (That view opens none since M28 S1: sharing is free.)
     private static let paywallViews = [
         "Soundpost/Capture/CaptureView.swift",
-        "Soundpost/Views/CapsuleDetailView.swift",
         "Soundpost/Views/PersonalisationSettingsView.swift",
         "Soundpost/Views/SettingsView.swift",
     ]

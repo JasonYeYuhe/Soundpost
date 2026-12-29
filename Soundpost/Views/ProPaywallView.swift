@@ -3,8 +3,8 @@ import StoreKit
 
 /// The single, honest **Soundpost Pro** surface (M11 §4E/§4F).
 ///
-/// Shown from the Pro entry point and from in-context gates (export, the
-/// longer-clip affordance, a locked theme). It states plainly that Soundpost is
+/// Shown from the Pro entry point and from in-context gates (the longer-clip
+/// affordance, a locked theme). It states plainly that Soundpost is
 /// free and that nothing already made or received is ever locked, lists what Pro
 /// adds, shows **lifetime + annual** with the required auto-renew / cancel
 /// disclosure inline *before* the buy action (App Review 3.1.2), and offers a
@@ -49,7 +49,7 @@ struct ProPaywallView: View {
                     statusBadge
                     features
                     // The theme picker belongs to the hub entry, not the focused
-                    // in-context gate presentations (export, longer clip).
+                    // in-context gate presentations (longer clip).
                     if context == nil { themePicker }
                     pricing
                     restoreAndManage
@@ -85,7 +85,7 @@ struct ProPaywallView: View {
                 .accessibilityHidden(true)
             Text("Soundpost Pro")
                 .font(.title.weight(.bold))
-            Text("Soundpost is free — capture, seal, resurface, back up to iCloud, and receive every memory. Pro adds richer ways to make and share them.")
+            Text("Soundpost is free — capture, seal, resurface, share, back up to iCloud, and receive every memory. Pro adds longer recordings, card themes and colours of your own.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -119,16 +119,6 @@ struct ProPaywallView: View {
 
     private var features: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ProFeatureRow(
-                icon: "square.and.arrow.up",
-                title: "Export & share your cards",
-                subtitle: "Save a card as an image with its audio, and share it anywhere."
-            )
-            ProFeatureRow(
-                icon: "film",
-                title: "Share a video",
-                subtitle: "Turn a capsule into a short video whose waveform lights up in time with the sound."
-            )
             ProFeatureRow(
                 icon: "timer",
                 title: "Record up to 5 minutes",

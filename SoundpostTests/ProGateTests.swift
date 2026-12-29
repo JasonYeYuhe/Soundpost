@@ -14,10 +14,6 @@ struct ProGateTests {
         #expect(ProGate(isPro: false).maxRecordingDuration == 60)
     }
 
-    @Test func freeGateCannotExport() {
-        #expect(ProGate(isPro: false).canExport == false)
-    }
-
     @Test func freeGateOnlyOffersClassicTheme() {
         let gate = ProGate(isPro: false)
         #expect(gate.availableThemes == [.classic])
@@ -31,10 +27,6 @@ struct ProGateTests {
 
     @Test func proGateExtendsToFiveMinutes() {
         #expect(ProGate(isPro: true).maxRecordingDuration == 300)
-    }
-
-    @Test func proGateCanExport() {
-        #expect(ProGate(isPro: true).canExport == true)
     }
 
     @Test func proGateOffersEveryTheme() {

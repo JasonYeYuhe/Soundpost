@@ -26,7 +26,7 @@ concurrency:
 # The floor, as in ci.yml. Lower than ci.yml's MIN_TESTS only for a test that cannot run on
 # iOS 18.5, with the reason beside that test.
 env:
-  MIN_TESTS_OLD_IOS: "806"
+  MIN_TESTS_OLD_IOS: "808"
 
 jobs:
   build:

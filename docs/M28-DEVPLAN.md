@@ -288,3 +288,45 @@ inherited screenshots are replaced, and raw captures kept away from the upload f
 keywords for things the app does not have; the missing Japanese and Chinese corrections; the site's home page.
 Round 2 (Gemini, the revised plan): approve with five small changes, all right and all made.
 Not taken: making the phone test a condition for submitting. It is recommended, and it is Jason's to decide (D6).
+
+**Jason's decisions, 2026-12-29.** D1: sharing a picture and a video is free for everyone, for good. D2: names and
+subtitles as §5 has them; he sees the final text before it is uploaded. D3: a simulator is booted for screenshots only
+with 30 GB free; without it the old pictures stay and the release does not wait. D4: the site may change; he sees the
+text before it is pushed. D5: the agent prepares samples and texts, he decides whether and where to post. D6: he makes
+the TestFlight group and tries a share on his phone before the version is submitted. D7: no place on a shared card.
+Still his word each time: any release, 1.16.0's upload and submission.
+
+**Checked again on 2026-12-29, 20:57.** 1.15.0 (29) `WAITING_FOR_REVIEW`, MANUAL; 1.14.1 live in the US, Japan and
+China; `c692816` green on both workflows; 18 GB free, so no screenshots yet. 1.15.0's keywords, description and What's
+New in App Store Connect are byte for byte those of `v1.15.0-b29`.
+
+**S1, built 2026-12-29.** As §4 has it. What was decided or found on the way:
+
+- "Share as image" sends the picture alone. In the real share sheet (iPhone 17 Pro simulator, iOS 27) "Save Image" is
+  there and works, and so does "Save Video"; the video's temporary file is gone afterwards.
+- While a video renders, the whole More menu is off, Delete included: its dialog would swallow the share sheet too.
+- A note on the picture stops at 40 lines. About 500 characters come out whole in all three languages; 5,000 made a
+  picture so tall that it could not be written as a PNG at all.
+- **Three faults nobody had met, because sharing was hidden.** Each has a test that failed first.
+  - The share menu opened while the sound was playing and then answered no tap until it ended: the screen read the
+    20 Hz playback position in its own body and rebuilt the menu each time. Only the waveform reads it now.
+  - Every shared picture ended in a black line one pixel high. The card is rarely a whole number of pixels tall.
+  - A capsule with no mood made a blue card over an orange waveform: `Color.accentColor` is the system's blue in an
+    `ImageRenderer`. `MoodPalette.tint(for: nil)` names the asset now.
+- Pictures and video frames looked at with a short and a 500-character note in EN, JA and ZH: all readable. The video
+  shows four lines of a long note, as before.
+- The app's own strings: none promises what sharing makes untrue.
+- **Ten tests removed on purpose**, with the rule they pinned: `freeGateCannotExport`, `proGateCanExport`;
+  `freeMeetsThePaywallRatherThanTheMenu`, `theFreePathDoesNotLeakWhichCapsulesAreExportable`,
+  `anExportedVideoOutlivesTheEntitlementThatMadeIt`, `theVideoFeatureIsPurelyAdditiveToTheGate`;
+  `audioFileMirrorsCapsuleDataExactly`, `audioFileIsNilWhenCapsuleHasNoAudio`, `audioFallsBackToLegacyFile` (now in
+  `VideoExporterTests`), `payloadBundlesImageAndAudio`. Twelve added: 806 → 808.
+
+**S2, built 2026-12-29. Nothing sent to App Store Connect.**
+
+- `asc.py listing`, and `check-submittable` compares all five texts in each language. Run read-only against 1.15.0:
+  `listing` refuses because it is in review, and the comparison finds the three subtitles that had differed for months.
+- §4 says today's keywords fail the new rule. They do against the subtitles the store shows ("journal", 日记), not
+  against the repo's own, which were never sent. Against the new names, twelve of them fail.
+- **If 1.15.0 is rejected, use a checkout of `v1.15.0-b29`, never master:** master's texts are 1.16.0's from this commit
+  on, and `asc.py description` or `keywords` from here would write them onto 1.15.0.

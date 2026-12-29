@@ -23,7 +23,6 @@ struct CapsuleDetailView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(NotificationCoordinator.self) private var notifications
-    @Environment(StoreService.self) private var store
     /// The app's single playback owner (M16 §4A). This view used to build its own
     /// `AudioPlayer`, which is how a gallery clip could go on sounding underneath it.
     @Environment(PlaybackController.self) private var playback
@@ -38,7 +37,6 @@ struct CapsuleDetailView: View {
     /// back exactly as it was, and this screen stays — it used to dismiss, or announce
     /// "sealed — but reminders are off", whether or not anything had been saved.
     @State private var writeFailed = false
-    @State private var showingPaywall = false
     @State private var sharePayload: SharePayload?
     @State private var exportFailed = false
     /// A video render in flight. Replaces the export control with progress + Cancel.
@@ -133,6 +131,10 @@ struct CapsuleDetailView: View {
                     Image(systemName: "ellipsis.circle")
                 }
                 .accessibilityLabel("More")
+                // Off while a video renders, Delete included: a sheet or dialog left open
+                // here would swallow the share sheet and leave the file behind. Cancel is
+                // on the screen.
+                .disabled(isExportingVideo)
             }
         }
         .confirmationDialog("Delete this capsule?", isPresented: $confirmingDelete, titleVisibility: .visible) {
@@ -162,9 +164,6 @@ struct CapsuleDetailView: View {
             videoWorkspace = nil
         }) { payload in
             ShareSheet(items: payload.items)
-        }
-        .sheet(isPresented: $showingPaywall) {
-            ProPaywallView(context: "Export & share is a Pro feature.")
         }
         .alert("Couldn't prepare the export", isPresented: $exportFailed) {
             Button("OK", role: .cancel) { }
@@ -202,15 +201,9 @@ struct CapsuleDetailView: View {
 
     private var openView: some View {
         VStack(spacing: 24) {
-            WaveformView(
-                samples: capsule.waveformSamples,
-                color: tint,
-                // One screen, one capsule — the right place for the 20 Hz progress
-                // the gallery card deliberately does not read (M16 §7).
-                progress: playbackState == .idle ? nil : playback.player.progress
-            )
-            .frame(height: 150)
-            .padding(.top, 12)
+            PlayingWaveform(capsule: capsule, color: tint)
+                .frame(height: 150)
+                .padding(.top, 12)
 
             Button { playback.toggle(capsule) } label: {
                 Image(systemName: playbackState == .playing ? "pause.circle.fill" : "play.circle.fill")
@@ -256,11 +249,12 @@ struct CapsuleDetailView: View {
                 .buttonStyle(.bordered)
                 .tint(tint)
                 .padding(.top, 8)
+                .disabled(isExportingVideo)
             }
 
-            // Export/share — Pro-gated, offered only here in the *visible* view
-            // (the locked view has no export affordance, so a sealed-not-due
-            // capsule structurally can't be exported — M11 §4G).
+            // Export/share — offered only here in the *visible* view (the locked view
+            // has no export affordance, so a sealed-not-due capsule structurally can't
+            // be exported — M11 §4G).
             exportControl
                 .padding(.top, capsule.state == .captured ? 0 : 8)
         }
@@ -350,38 +344,28 @@ struct CapsuleDetailView: View {
             .padding(.top, heard.isEmpty ? 0 : 2)
     }
 
-    /// **The gate sits before the menu** (M13 §4E). A free user taps one button and
-    /// meets one paywall — they never see an image/video menu, so the affordance
-    /// can't tease a feature they don't have. Only a Pro user is offered the choice.
+    /// For everyone (M28 S1). The video is offered only when the capsule's sound is on
+    /// this device: without it there is nothing to make, and trying again cannot help.
     @ViewBuilder
     private var exportControl: some View {
         if isExportingVideo {
             videoProgressRow
-        } else if store.gate.canExport {
+        } else {
             Menu {
                 Button(action: exportImageTapped) {
                     Label("Share as image", systemImage: "photo")
                 }
-                Button(action: exportVideoTapped) {
-                    Label("Share as video", systemImage: "film")
+                if VideoExportPolicy.decide(for: capsule) == .allowed {
+                    Button(action: exportVideoTapped) {
+                        Label("Share as video", systemImage: "film")
+                    }
                 }
             } label: {
-                exportLabel
+                Label("Export & share", systemImage: "square.and.arrow.up")
             }
             .buttonStyle(.bordered)
             .tint(tint)
-        } else if store.offer.mayOpenPaywall {
-            Button(action: { showingPaywall = true }) { exportLabel }
-                .buttonStyle(.bordered)
-                .tint(tint)
         }
-        // …and otherwise nothing. Until 1.9.0's review this `else` was unconditional,
-        // so every free user was offered Export & share and every tap ended on a
-        // paywall with nothing to buy — the dead end App Review rejected (`ProOffer`).
-    }
-
-    private var exportLabel: some View {
-        Label("Export & share", systemImage: "square.and.arrow.up")
     }
 
     /// Determinate progress plus a real Cancel. Stacked rather than in one row so it
@@ -415,7 +399,7 @@ struct CapsuleDetailView: View {
         return bytes.formatted(.byteCount(style: .file))
     }
 
-    /// The M11 path, unchanged: the card image plus the capsule's audio.
+    /// The M11 path: the card as a picture.
     private func exportImageTapped() {
         if let payload = CapsuleExporter.payload(for: capsule) {
             sharePayload = payload
@@ -427,13 +411,7 @@ struct CapsuleDetailView: View {
     /// The M13 path: render the branded waveform video, then share it.
     private func exportVideoTapped() {
         guard !isExportingVideo else { return }
-        switch VideoExportPolicy.decide(for: capsule, gate: store.gate) {
-        case .needsPro:
-            // Only reachable if the entitlement lapsed between this view rendering
-            // and the tap. Same single paywall, no video-specific sales pitch — and
-            // only when there is something on it to buy; otherwise the menu simply
-            // re-renders without the option.
-            if store.offer.mayOpenPaywall { showingPaywall = true }
+        switch VideoExportPolicy.decide(for: capsule) {
         case .nothingToExport:
             exportFailed = true
         case .allowed:
@@ -470,7 +448,13 @@ struct CapsuleDetailView: View {
                     // this is ~100 hops for a whole render, not one per frame.
                     Task { @MainActor in videoProgress = fraction }
                 }
-                sharePayload = SharePayload(items: [result.url])
+                if let payload = CapsuleExporter.payload(forVideoAt: result.url, of: capsule) {
+                    sharePayload = payload
+                } else {
+                    // Sealed while it rendered. The screen already says so.
+                    workspace.clean()
+                    videoWorkspace = nil
+                }
             } catch is CancellationError {
                 // The user asked to stop. Not a failure — say nothing, leave nothing.
                 workspace.clean()
@@ -646,5 +630,20 @@ struct CapsuleDetailView: View {
     private var durationString: String {
         let total = Int(capsule.durationSeconds.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+/// The large waveform. One screen, one capsule — the right place for the 20 Hz progress
+/// the gallery card deliberately does not read (M16 §7), and the only place on this screen:
+/// read in the screen's own body, it rebuilt the open share menu 20 times a second, and
+/// nothing in the menu answered a tap while the sound played.
+private struct PlayingWaveform: View {
+    let capsule: Capsule
+    let color: Color
+    @Environment(PlaybackController.self) private var playback
+
+    var body: some View {
+        WaveformView(samples: capsule.waveformSamples, color: color,
+                     progress: playback.controlState(for: capsule) == .idle ? nil : playback.player.progress)
     }
 }

@@ -108,7 +108,7 @@ struct MoodPaletteTests {
     }
 
     @Test func aCapsuleWithNoMoodFallsBackToTheAccent() {
-        #expect(MoodPalette().tint(for: nil) == Color.accentColor)
+        #expect(MoodPalette().tint(for: nil) == Color(.accent))
     }
 
     // MARK: - Reset is never a Pro action (§4F)

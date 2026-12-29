@@ -122,8 +122,8 @@ struct VideoSelfTestView: View {
     }
 
     /// The last mile: hand the rendered `.mp4` to the **same `ShareSheet` component
-    /// and the same payload shape** the real Pro path uses, so the one remaining
-    /// piece of UIKit plumbing is exercised without needing an entitlement.
+    /// and the same payload shape** the real path uses, so the one remaining piece of
+    /// UIKit plumbing is exercised.
     @ViewBuilder
     private var shareCheck: some View {
         VStack(alignment: .leading, spacing: 6) {

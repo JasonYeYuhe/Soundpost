@@ -88,13 +88,13 @@
 	     stores no purchase/transaction data of its own, and does no purchase
 	     or conversion analytics — so nothing purchase-related is "collected"
 	     in the App Privacy sense. No new Required-Reason API either: the card
-	     theme uses the app's own UserDefaults (CA92.1, below) and export
-	     writes a temp file (C617.1, below). ASC nutrition label unchanged. -->
+	     theme uses the app's own UserDefaults (CA92.1, below) and the data
+	     export writes a temp file (C617.1, below). ASC nutrition label unchanged. -->
 	<!-- M13 video export: evaluated and adds NOTHING here. The video is rendered
 	     on-device with AVFoundation into a temp directory inside the app
 	     container and leaves only by the user's explicit share; no new data is
-	     collected and no new IAP exists (video rides the existing Pro
-	     entitlement). Two Required-Reason API points, both already covered by
+	     collected and no new IAP exists (sharing is free for everyone since
+	     1.16.0). Two Required-Reason API points, both already covered by
 	     C617.1 below ("timestamps, size, or other metadata of files inside the
 	     app container"): the launch scavenge reads .contentModificationDateKey on
 	     our own export directories, and the finished .mp4's size is read to

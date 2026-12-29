@@ -8,7 +8,9 @@ import SwiftUI
 /// Colors are **deterministic** (explicit, not semantic) so the rasterized image
 /// is legible regardless of the device's light/dark setting at render time. It
 /// shows only what the user already sees on the capsule — no hidden fields
-/// (M11 §7 export-leak mitigation).
+/// (M11 §7 export-leak mitigation) — and **not the place** (M28, Jason's D7): that can be
+/// a street address, next to the date and time. It also keeps the App Store's answer
+/// about shared location true.
 struct ShareCardView: View {
     let capsule: Capsule
 
@@ -18,8 +20,7 @@ struct ShareCardView: View {
     var showsWaveform: Bool = true
 
     /// Cap the note's height so a long or heavily-localized line can't grow the
-    /// card past the fixed video canvas (M13 §4C). `nil` keeps M11's unbounded
-    /// behaviour for the image share, whose canvas grows with the content.
+    /// card past the fixed video canvas (M13 §4C), or past what a picture can hold.
     var noteLineLimit: Int? = nil
 
 
@@ -66,9 +67,6 @@ struct ShareCardView: View {
 
             HStack(spacing: 14) {
                 Label(durationString, systemImage: "play.circle")
-                if let place = capsule.place?.name {
-                    Label(place, systemImage: "mappin").lineLimit(1)
-                }
                 Spacer(minLength: 0)
             }
             .font(.caption)
@@ -90,12 +88,17 @@ struct ShareCardView: View {
             // The gradient's lower stop is a *translucent* tint, so it needs an
             // opaque base beneath it. Without one, `ImageRenderer`'s opaque backing
             // (black) shows through and the bottom of this "near-white card" renders
-            // near-black — which makes `inkSecondary` (the duration, the place, the
+            // near-black — which makes `inkSecondary` (the duration, the
             // "Made with Soundpost" mark) unreadable. Found by inspecting real
             // exported video frames in M13 S2; it affected M11's image share too.
-            Color.white
-            LinearGradient(colors: [Color.white, tint.opacity(0.12)],
-                           startPoint: .top, endPoint: .bottom)
+            ZStack {
+                Color.white
+                LinearGradient(colors: [Color.white, tint.opacity(0.12)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            // The card is rarely a whole number of pixels tall, and the rendered image is:
+            // its last row stayed that same black, a line under every shared picture.
+            .padding(.bottom, -1)
         }
     }
 

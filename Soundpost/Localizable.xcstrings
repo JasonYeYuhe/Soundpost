@@ -1242,38 +1242,6 @@
         }
       }
     },
-    "Export & share is a Pro feature.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "書き出しと共有は Pro の機能です。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出与分享是 Pro 功能。"
-          }
-        }
-      }
-    },
-    "Export & share your cards": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カードを書き出して共有"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "导出并分享你的卡片"
-          }
-        }
-      }
-    },
     "Export my data": {
       "localizations": {
         "ja": {
@@ -2793,22 +2761,6 @@
         }
       }
     },
-    "Save a card as an image with its audio, and share it anywhere.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カードを音声付きの画像として保存し、どこへでも共有できます。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把卡片连同音频保存为图片，分享到任何地方。"
-          }
-        }
-      }
-    },
     "Save capsule": {
       "localizations": {
         "ja": {
@@ -2999,22 +2951,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享 Soundpost"
-          }
-        }
-      }
-    },
-    "Share a video": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "動画にして共有"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "制作可分享的视频"
           }
         }
       }
@@ -3376,34 +3312,34 @@
         }
       }
     },
-    "Soundpost is free — capture, seal, resurface, back up to iCloud, and receive every memory. Pro adds richer ways to make and share them.": {
+    "Soundpost is free — capture, seal, resurface, share, back up to iCloud, and receive every memory. Pro adds longer recordings, card themes and colours of your own.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soundpost は無料です — 録音、封印、再会、iCloud バックアップ、そしてすべての思い出を受け取ること。Pro は、思い出をより豊かに作り、共有する方法を加えます。"
+            "value": "Soundpost は無料です — 録音、封印、再会、共有、iCloud バックアップ、そしてすべての思い出を受け取ること。Pro では、より長い録音、カードのテーマ、自分で選ぶ色が加わります。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soundpost 是免费的 — 录制、封存、重逢、备份到 iCloud，以及接收每一段回忆。Pro 让你以更丰富的方式创作和分享它们。"
+            "value": "Soundpost 是免费的 — 录制、封存、重逢、分享、备份到 iCloud，以及接收每一段回忆。Pro 增加更长的录音、卡片主题和自选颜色。"
           }
         }
       }
     },
-    "Soundpost is free — capture, seal, resurface, back up, and receive every memory. Pro adds richer ways to make and share them, and never locks a memory.": {
+    "Soundpost is free — capture, seal, resurface, share, back up, and receive every memory. Pro adds longer recordings, card themes and colours of your own, and never locks a memory.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soundpostは無料です——録音、封印、再浮上、バックアップ、そしてすべての思い出を受け取れます。Proはより豊かな作成・共有を加えますが、思い出をロックすることはありません。"
+            "value": "Soundpostは無料です——録音、封印、再浮上、共有、バックアップ、そしてすべての思い出を受け取れます。Proでは、より長い録音、カードのテーマ、自分で選ぶ色が加わりますが、思い出をロックすることはありません。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Soundpost 是免费的——录制、封存、重现、备份并接收每一段记忆。Pro 增添更丰富的制作与分享方式，且永不锁住任何记忆。"
+            "value": "Soundpost 是免费的——录制、封存、重现、分享、备份并接收每一段记忆。Pro 增加更长的录音、卡片主题和自选颜色，且永不锁住任何记忆。"
           }
         }
       }
@@ -3759,22 +3695,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试"
-          }
-        }
-      }
-    },
-    "Turn a capsule into a short video whose waveform lights up in time with the sound.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "カプセルを短い動画に。波形が音に合わせて左から順に光ります。"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "把胶囊变成一段短视频，波形会随声音从左到右逐段亮起。"
           }
         }
       }

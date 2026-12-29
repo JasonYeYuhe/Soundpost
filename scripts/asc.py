@@ -6,6 +6,7 @@ Usage (run with the venv that has pyjwt+requests):
   $ASC_PYTHON scripts/asc.py status
   $ASC_PYTHON scripts/asc.py create-version 1.4.0     # new version record
   $ASC_PYTHON scripts/asc.py notes                    # metadata/*/release_notes.txt -> whatsNew
+  $ASC_PYTHON scripts/asc.py listing                  # name.txt + subtitle.txt -> the draft version's app info
   $ASC_PYTHON scripts/asc.py attach <build-version>   # e.g. 5
   $ASC_PYTHON scripts/asc.py submit [--force-cancel]
   $ASC_PYTHON scripts/asc.py release             # APPROVED -> live (manual release)
@@ -659,12 +660,60 @@ def cmd_keywords():
     """Push metadata/<locale>/keywords.txt.
 
     Keywords live on `appStoreVersionLocalizations`, per version, like the description
-    — so this inherits `push_localized_field`'s safety exactly. The **subtitle** does
-    not: it lives on `appInfoLocalizations`, which is app-level and shared with the
-    live listing, and editing it can put the app itself into review. There is
-    deliberately no `subtitle` command here; adding one must not reuse this path.
+    — so this inherits `push_localized_field`'s safety exactly. The **name** and the
+    **subtitle** do not: they live on `appInfoLocalizations`, which is app-level.
+    `cmd_listing` sends those, with guards of its own.
     """
     push_localized_field('keywords.txt', 'keywords', 'keywords')
+
+
+def repo_listing():
+    """{locale: {field: text}} from metadata/, for the three languages the store has."""
+    listing = {}
+    for locale in asc_policy.REQUIRED_WHATS_NEW_LOCALES:
+        listing[locale] = {}
+        for field, filename in asc_policy.LISTING_FILES.items():
+            with open(os.path.join(PROJECT_DIR, 'metadata', locale, filename), encoding='utf-8') as f:
+                listing[locale][field] = f.read().strip()
+    return listing
+
+
+def app_info_localizations(info):
+    return {loc['attributes']['locale']: loc
+            for loc in get(f"/v1/appInfos/{info['id']}/appInfoLocalizations").get('data', [])}
+
+
+def cmd_listing():
+    """Push metadata/<locale>/name.txt and subtitle.txt, and read them back (M28 S2).
+
+    Both live on the app info, not on the version, and until the version in review is
+    released the app info that is not live is that version's: `asc_policy.listing_app_info`
+    refuses it. Only edits localizations that exist; everything is checked before the first
+    write.
+    """
+    assert_soundpost_app()
+    v = editable_version()
+    if not v:
+        sys.exit('No editable App Store version found — run `create-version <x.y.z>` first.')
+    guard_not_in_review(v, 'change the name and subtitle of')
+    info = asc_policy.listing_app_info(v, get(f'/v1/apps/{APP_ID}/appInfos').get('data', []))
+    wanted = {locale: asc_policy.listing_attributes(texts) for locale, texts in repo_listing().items()}
+    existing = app_info_localizations(info)
+    missing = [locale for locale in wanted if locale not in existing]
+    if missing:
+        raise Refusal(f'App Store Connect has no name and subtitle in {", ".join(missing)}; nothing was sent.')
+    print(f"Setting name and subtitle for v{v['attributes']['versionString']} ({v['attributes']['appStoreState']})")
+    for locale, attributes in wanted.items():
+        patch(f"/v1/appInfoLocalizations/{existing[locale]['id']}",
+              {'data': {'type': 'appInfoLocalizations', 'id': existing[locale]['id'],
+                        'attributes': attributes}})
+    back = {locale: get(f"/v1/appInfoLocalizations/{existing[locale]['id']}")['data']['attributes']
+            for locale in wanted}
+    differences = asc_policy.listing_differences(wanted, back)
+    if differences:
+        sys.exit('Did not read back as sent:\n' + '\n'.join(f'  - {d}' for d in differences))
+    for locale, attributes in wanted.items():
+        print(f"  {locale}: read back, identical — {attributes['name']} | {attributes['subtitle']}")
 
 
 def cmd_promo():
@@ -709,10 +758,11 @@ def submittable_problems(v):
     """Every reason `v` cannot be submitted (`asc_policy.submittable_problems`). GET only."""
     assert_soundpost_app()
     build = (get(f"/v1/appStoreVersions/{v['id']}/build").get('data') or {}).get('attributes')
-    whats_new, display_types = {}, {}
+    whats_new, display_types, store = {}, {}, {}
     for loc in get(f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations").get('data', []):
         locale = loc['attributes']['locale']
         whats_new[locale] = loc['attributes'].get('whatsNew') or ''
+        store[locale] = dict(loc['attributes'])
         types = {}
         for st in get(f"/v1/appStoreVersionLocalizations/{loc['id']}/appScreenshotSets").get('data', []):
             count = len(get(f"/v1/appScreenshotSets/{st['id']}/appScreenshots", limit=200).get('data', []))
@@ -721,7 +771,11 @@ def submittable_problems(v):
     info = asc_policy.editable_app_info(get(f'/v1/apps/{APP_ID}/appInfos').get('data', []))
     declaration = get(f"/v1/appInfos/{info['id']}/ageRatingDeclaration").get('data') or {}
     gaps = asc_policy.age_rating_gaps(declaration.get('attributes') or {})
-    return asc_policy.submittable_problems(v, build, whats_new, display_types, gaps)
+    for locale, loc in app_info_localizations(info).items():
+        store.setdefault(locale, {}).update(name=loc['attributes'].get('name'),
+                                            subtitle=loc['attributes'].get('subtitle'))
+    listing = asc_policy.listing_differences(repo_listing(), store)
+    return asc_policy.submittable_problems(v, build, whats_new, display_types, gaps, listing)
 
 
 def cmd_check_submittable():
@@ -737,7 +791,7 @@ def cmd_check_submittable():
                       + '\n'.join(f'  - {p}' for p in problems))
     print(f'{name} is submittable: MANUAL, a VALID build with an export-compliance answer, '
           f"What's New in every locale, {asc_policy.SCREENSHOT_DISPLAY_TYPE} screenshots only, "
-          f'every age-rating question answered.')
+          f'every age-rating question answered, and every listing text the same as in metadata/.')
 
 
 # ── Measurement (M23 §4B.8) ──────────────────────────────────────────────────
@@ -843,6 +897,8 @@ def dispatch(args, force_cancel):
         cmd_description()
     elif cmd == 'keywords':
         cmd_keywords()
+    elif cmd == 'listing':
+        cmd_listing()
     elif cmd == 'promo':
         cmd_promo()
     elif cmd == 'screenshots':

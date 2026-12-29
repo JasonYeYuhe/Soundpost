@@ -1,14 +1,12 @@
 import Testing
-import AVFoundation
 import Foundation
 import SwiftData
 @testable import Soundpost
 
-/// The video gate (M13 §4E) and the cardinal rule it must never break: **Soundpost
-/// never charges you to receive a memory** (§1.1). Video export is a Pro *creation*
-/// richness — additive, lapse-safe, gated only at the start of a *new* export — and
-/// everything about receiving, revealing, browsing, playing and exporting your own
-/// data stays free. These tests exist so that can't quietly regress.
+/// Which capsules a video can be made of (M13 §4E), and the cardinal rule: **Soundpost
+/// never charges you to receive a memory** (§1.1). Receiving, revealing, browsing,
+/// playing and exporting your own data stays free, and so does sharing a capsule since
+/// M28 S1 (`SharingTests`). These tests exist so that can't quietly regress.
 @MainActor
 struct VideoGateTests {
 
@@ -25,37 +23,20 @@ struct VideoGateTests {
     }
 
     private let free = ProGate(isPro: false)
-    private let pro = ProGate(isPro: true)
 
     // MARK: - The decision matrix
 
-    @Test func proWithVisibleContentAndAudioMayExport() {
-        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: true, gate: pro) == .allowed)
+    @Test func anOpenCapsuleWithASoundMayBeMadeIntoAVideo() {
+        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: true) == .allowed)
     }
 
-    @Test func freeMeetsThePaywallRatherThanTheMenu() {
-        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: true, gate: free) == .needsPro)
+    @Test func noAudioIsAnHonestRefusal() {
+        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: false) == .nothingToExport)
     }
 
-    @Test func noAudioIsAnHonestRefusalNotAnUpsell() {
-        // Pro, but there is genuinely nothing to render: say so, don't sell anything.
-        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: false, gate: pro) == .nothingToExport)
-    }
-
-    /// Hidden content is refused *before* the entitlement is even consulted, for
-    /// both tiers — a sealed capsule is never something to sell an upgrade for.
-    @Test func hiddenContentIsNeverExportableForEitherTier() {
-        #expect(VideoExportPolicy.decide(isContentVisible: false, hasAudio: true, gate: pro) == .nothingToExport)
-        #expect(VideoExportPolicy.decide(isContentVisible: false, hasAudio: true, gate: free) == .nothingToExport)
-    }
-
-    /// A free user's tap always meets the *same* single paywall, even when the
-    /// capsule happens to have no audio. Deliberate: if the answer varied with the
-    /// capsule, the affordance would become a read-out of which capsules are
-    /// exportable rather than a gate — and it would diverge from M11's behaviour.
-    @Test func theFreePathDoesNotLeakWhichCapsulesAreExportable() {
-        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: false, gate: free) == .needsPro)
-        #expect(VideoExportPolicy.decide(isContentVisible: true, hasAudio: true, gate: free) == .needsPro)
+    @Test func hiddenContentIsNeverExportable() {
+        #expect(VideoExportPolicy.decide(isContentVisible: false, hasAudio: true) == .nothingToExport)
+        #expect(VideoExportPolicy.decide(isContentVisible: false, hasAudio: false) == .nothingToExport)
     }
 
     // MARK: - Over real capsules
@@ -66,8 +47,7 @@ struct VideoGateTests {
         capsule.sealUntil = Date(timeIntervalSinceNow: 60 * 60 * 24 * 365)
 
         #expect(!capsule.isContentVisible())
-        #expect(VideoExportPolicy.decide(for: capsule, gate: pro) == .nothingToExport)
-        #expect(VideoExportPolicy.decide(for: capsule, gate: free) == .nothingToExport)
+        #expect(VideoExportPolicy.decide(for: capsule) == .nothingToExport)
     }
 
     @Test func aSealedCapsuleWhoseDayHasComeCanBeExported() throws {
@@ -76,7 +56,7 @@ struct VideoGateTests {
         capsule.sealUntil = Date(timeIntervalSinceNow: -60)
 
         #expect(capsule.isContentVisible())
-        #expect(VideoExportPolicy.decide(for: capsule, gate: pro) == .allowed)
+        #expect(VideoExportPolicy.decide(for: capsule) == .allowed)
     }
 
     @Test func aCapsuleWithOnlyLegacyOnDiskAudioCanStillBeExported() throws {
@@ -89,47 +69,11 @@ struct VideoGateTests {
         // Pre-backfill capsule: audio only on disk, no blob.
         let capsule = try captured(audioData: nil)
         capsule.audioFileName = fileName
-        #expect(VideoExportPolicy.decide(for: capsule, gate: pro, audioStore: audioStore) == .allowed)
+        #expect(VideoExportPolicy.decide(for: capsule, audioStore: audioStore) == .allowed)
 
         // …and a dangling filename is refused honestly rather than crashing later.
         capsule.audioFileName = "gone.m4a"
-        #expect(VideoExportPolicy.decide(for: capsule, gate: pro, audioStore: audioStore) == .nothingToExport)
-    }
-
-    // MARK: - Additive + lapse-safe (§1.1 / §10.4)
-
-    /// The whole point: a lapse caps the *next* export and touches nothing already
-    /// made. An exported video keeps working after Pro ends, because nothing in the
-    /// render or the file re-reads `isPro`.
-    @Test func anExportedVideoOutlivesTheEntitlementThatMadeIt() async throws {
-        let root = FileManager.default.temporaryDirectory
-            .appending(path: "VideoGateTest-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-
-        let audioStore = AudioStore(directory: root.appending(path: "audio", directoryHint: .isDirectory))
-        let fileName = try TestSupport.writeSineClip(into: audioStore, seconds: 0.5)
-        let capsule = try captured(audioData: try Data(contentsOf: audioStore.url(for: fileName)))
-        capsule.waveformSamples = (0..<32).map { Float(0.3 + 0.5 * abs(sin(Double($0)))) }
-
-        // Exported while Pro.
-        #expect(VideoExportPolicy.decide(for: capsule, gate: pro) == .allowed)
-        let workspace = try VideoExportWorkspace.makeUnique(inTemporaryDirectory: root)
-        let result = try await VideoExporter.export(
-            try VideoExporter.input(for: capsule, in: workspace)
-        )
-
-        // Pro now lapses.
-        #expect(VideoExportPolicy.decide(for: capsule, gate: free) == .needsPro)
-
-        // The file is untouched and still a real, playable H.264 video.
-        #expect(FileManager.default.fileExists(atPath: result.url.path))
-        let asset = AVURLAsset(url: result.url)
-        #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
-        #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
-        // And the capsule itself is as visible and as playable as it ever was.
-        #expect(capsule.isContentVisible())
-        #expect(capsule.audioSource == .data)
+        #expect(VideoExportPolicy.decide(for: capsule, audioStore: audioStore) == .nothingToExport)
     }
 
     // MARK: - Free features stay free (§1.1, S3 regression tests)
@@ -155,7 +99,7 @@ struct VideoGateTests {
 
         // Visibility is a function of state and date — the gate is not an input.
         #expect(capsule.isContentVisible())
-        #expect(free.canExport == false)   // still not Pro, and it changed nothing
+        #expect(free.maxRecordingDuration == 60)   // still not Pro, and it changed nothing
     }
 
     @Test func playbackStaysFree() throws {
@@ -184,7 +128,7 @@ struct VideoGateTests {
     }
 
     /// Export-your-data is a portability right, not a Pro feature — it must keep
-    /// working for a free user, whatever the video gate says.
+    /// working for a free user.
     @Test func exportingYourOwnDataStaysFree() throws {
         let store = try TestSupport.freshStore()
         let capsule = store.create()
@@ -210,19 +154,6 @@ struct VideoGateTests {
         )
         #expect(manifest.capsuleCount == 1)
         #expect(manifest.capsules.first?.audioFile != nil)
-        #expect(free.canExport == false)   // not Pro, and the bundle came out anyway
-    }
-
-    /// Video adds one capability and removes none: the free gate's other caps are
-    /// exactly what they were before M13.
-    @Test func theVideoFeatureIsPurelyAdditiveToTheGate() {
-        #expect(free.maxRecordingDuration == 60)
-        #expect(free.availableThemes == [.classic])
-        #expect(free.canUse(.classic))
-        // Video rides the existing `canExport` entitlement — no new product, no new
-        // flag, so a lapsed user's surface is unchanged from M11.
-        #expect(free.canExport == false)
-        #expect(pro.canExport == true)
     }
 }
 
