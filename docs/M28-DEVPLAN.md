@@ -361,3 +361,7 @@ effective from that day; `index.html` has both corrections, the App Store banner
 his test on a phone (§6 step 4) and his yes. This commit is made while 1.15.0 is still in review, so **release 1.15.0 from
 a checkout of `v1.15.0-b29`**: `asc.py release` on master now means 1.16.0.
 Uploaded 2026-12-29 23:44 from `41ba435`, both workflows green on it; tag `v1.16.0-b30`. Its dSYMs are in Sentry.
+
+**D6, 2026-12-30.** On Jason's word the agent made the internal TestFlight group "Internal" (every build, automatically)
+with him as its only tester. Build 30 is `IN_BETA_TESTING`. The three things to try on the phone are his: a picture, a
+video saved to Photos and played, and leaving the app while a video renders.
