@@ -1,3 +1,1 @@
-• A new Home Screen widget, "Coming up", shows the next days a capsule opens or echoes. It shows dates only, never which capsule or what is in it.
-• Days are now counted on the calendar. An echo could say "13 days ago" for a sound recorded 14 days earlier.
-• At large text sizes, the welcome pages no longer cut off their text and buttons.
+• You can share a capsule: as a picture of its card, or as a short video whose waveform lights up in time with the sound. Nothing is shared unless you choose to.
