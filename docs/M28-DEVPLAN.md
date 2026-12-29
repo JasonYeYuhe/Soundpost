@@ -360,3 +360,4 @@ effective from that day; `index.html` has both corrections, the App Store banner
 **1.16.0 (30), 2026-12-29.** Jason approved the finished pictures and an upload to TestFlight. Submitting still waits for
 his test on a phone (§6 step 4) and his yes. This commit is made while 1.15.0 is still in review, so **release 1.15.0 from
 a checkout of `v1.15.0-b29`**: `asc.py release` on master now means 1.16.0.
+Uploaded 2026-12-29 23:44 from `41ba435`, both workflows green on it; tag `v1.16.0-b30`. Its dSYMs are in Sentry.
