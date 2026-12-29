@@ -252,24 +252,44 @@ def release_type_plan(version):
 
 SCREENSHOT_DISPLAY_TYPE = 'APP_IPHONE_67'
 SCREENSHOT_SIZE = (1320, 2868)
+
+# A bare capture, from the iPhone 17 Pro. `compose_screenshots.py` makes it smaller to fit
+# under its caption, so the store's own size is never needed from a device (M28 S3).
+SCREENSHOT_CAPTURE_SIZE = (1206, 2622)
 # The placement group App Store Connect files an APP_IPHONE_67 upload under, and the one
 # the old 6.5-inch set sits in (read on 1.12.0). The new group is by analogy until S7 reads
 # it on 1.13.0, so `stale_placements` refuses unless the kept group really holds the upload.
 SCREENSHOT_PLACEMENT_GROUP = 'IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE'
 # What `scripts/screenshots.sh` captures, in store order. The file for screen i is
 # `NN-<screen>.png`, NN = i + 1, two digits.
-SCREENSHOT_SCREENS = ('gallery', 'detail', 'search', 'capture')
+SCREENSHOT_SCREENS = ('gallery', 'detail', 'sealed', 'search', 'capture')
 
 
 def screenshot_dir():
-    """Where screenshots.sh writes and `asc.py screenshots` reads: outside iCloud.
+    """The finished pictures, which `asc.py screenshots` uploads: outside iCloud.
 
-    Not `build/screenshots/` — that is the set the store shows today, iCloud-synced, and
-    screenshots.sh empties a locale folder before capturing into it.
+    Written by `compose_screenshots.py` alone, which empties a locale folder first. Neither
+    `build/screenshots/` nor `screenshots-69/`: those hold the sets of earlier versions.
     """
     import os
     return os.environ.get('SOUNDPOST_SCREENSHOT_DIR') or os.path.expanduser(
-        '~/Library/Caches/Soundpost-build/screenshots-69')
+        '~/Library/Caches/Soundpost-build/screenshots-store')
+
+
+def screenshot_raw_dir():
+    """The bare captures, before their captions. Never the folder that is uploaded (M28 S3)."""
+    return screenshot_dir().rstrip('/') + '-raw'
+
+
+def screenshot_captions(text, screens=SCREENSHOT_SCREENS):
+    """{screen: caption} from a `screenshot_captions.txt`: one `screen: caption` line each,
+    exactly the screens that are captured, in store order."""
+    captions = [(name.strip(), caption.strip()) for name, _, caption in
+                (line.partition(':') for line in text.splitlines() if line.strip())]
+    if [name for name, _ in captions] != list(screens) or not all(caption for _, caption in captions):
+        raise Refusal(f'screenshot_captions.txt must hold one caption for each of {", ".join(screens)}, '
+                      f'in that order; it has {", ".join(name for name, _ in captions) or "none"}.')
+    return dict(captions)
 
 
 def screenshot_file_names(screens=SCREENSHOT_SCREENS):
@@ -328,6 +348,13 @@ def stale_placements(placements, keep_group=SCREENSHOT_PLACEMENT_GROUP, expected
             f'not the {expected_count} this release uploads.\n'
             f'  Groups present: {sorted({p["group"] for p in placements}) or "(none)"}.')
     return [p['id'] for p in placements if p['group'] != keep_group]
+
+
+def replaced_placements(placements, group=SCREENSHOT_PLACEMENT_GROUP):
+    """The editable version's placements that new pictures take the place of: the ones it
+    inherited in the very group `screenshots` uploads to (M28 S3). `placements` as in
+    `stale_placements`: the editable version's own records, never the live version's."""
+    return [p['id'] for p in placements if p['group'] == group]
 
 
 # ── M23 §4B.5: check-submittable ──────────────────────────────────────────────

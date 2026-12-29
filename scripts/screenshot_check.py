@@ -12,9 +12,10 @@ vary. A blank frame has near-zero variance whatever colour it is; a screen with 
 navigation bar, cards and text has a great deal. Stdlib only — zlib and struct — so
 the release path gains no dependency.
 """
-import struct, sys, zlib
+import functools, struct, sys, zlib
 
 
+@functools.lru_cache(maxsize=1)   # both checks read the same frame
 def read_png(path):
     """(width, height, [(r,g,b), ...]) for a truecolour or truecolour-alpha PNG."""
     with open(path, "rb") as f:
@@ -71,6 +72,15 @@ def read_png(path):
     return width, height, channels, pixels
 
 
+def island(path):
+    """Is the Dynamic Island painted into this frame? The simulator leaves it out of most
+    captures and puts it into the odd one: black where the status bar's middle should be."""
+    width, height, channels, rows = read_png(path)
+    row = rows[round(height * 0.036)]
+    level = lambda at: sum(row[round(width * at) * channels:][:3])
+    return level(0.5) < 15 < level(0.31)
+
+
 def variance(path, grid=32):
     """(variance, mean) of the brightness at grid × grid evenly spaced points.
 
@@ -98,7 +108,8 @@ if __name__ == "__main__":
     for path in sys.argv[1:]:
         var, mean = variance(path)
         # 25 sits between a blank frame's 0.0 and the screens this script actually
-        # captures, which read ~390 to ~1,600 on the 32 × 32 grid (M23 S6). On the old
+        # captures, which read ~390 to ~1,600 on the 32 × 32 grid (M23 S6), and ~200 for the
+        # nearly empty sealed capsule (M28 S3, on an iPhone 17 Pro). On the old
         # 8 × 8 grid a light screen could fall under it — the onboarding page read 14.6,
         # the zh-Hans search result 23.3 — because 64 points can all miss the strokes;
         # on 32 × 32 those read ~960 and ~1,260. Anyone reusing this on a sparser
@@ -106,5 +117,8 @@ if __name__ == "__main__":
         if var < 25:
             print(f"  ✗ {path}: variance {var:.1f}, mean {mean:.0f} — this is an empty frame,"
                   f" not the app", file=sys.stderr)
+            failures += 1
+        elif island(path):
+            print(f"  ✗ {path}: the Dynamic Island is in this frame and not in the others", file=sys.stderr)
             failures += 1
     sys.exit(1 if failures else 0)

@@ -223,7 +223,8 @@ OFF_SALE_TERMS = {
     "zh-Hans": [r"\bPro\b", r"专业版", r"高级版", r"订阅", r"购买", r"内购", r"收费", r"付费", r"解锁",
                 r"试用", r"(?<![0-9])5 ?分钟"],
 }
-STORE_FIELDS = ["name", "subtitle", "keywords", "promotional_text", "description", "release_notes"]
+STORE_FIELDS = ["name", "subtitle", "keywords", "promotional_text", "description", "release_notes",
+                "screenshot_captions"]
 
 on_sale = pro_on_sale()
 if on_sale is None:

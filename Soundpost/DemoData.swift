@@ -58,6 +58,40 @@ enum DemoData {
         SoundAnalysisPreferences.hasStanding = true
     }
 
+    // The shape of each sound, for bar 0…55 (M28 S3). Fixed functions, no randomness, so two
+    // screenshot runs match.
+
+    /// Steady, with small drops.
+    private static func rain(_ i: Int) -> Double {
+        0.46 + 0.09 * sin(Double(i) * 2.3) + 0.07 * sin(Double(i) * 5.1)
+    }
+    /// Bursts of quick "ha-ha", and near-silence between them.
+    private static func laughter(_ i: Int) -> Double {
+        let burst = max(0, sin(Double(i) * 0.36 + 0.4))
+        return 0.07 + 0.88 * burst * (i.isMultiple(of: 2) ? 1 : 0.55)
+    }
+    /// A crossing bell: a strike every seventh bar, dying away.
+    private static func bell(_ i: Int) -> Double { 0.06 + 0.88 * exp(-0.5 * Double(i % 7)) }
+    /// Slow and smooth.
+    private static func humming(_ i: Int) -> Double {
+        0.42 + 0.24 * sin(Double(i) * 0.19 - 0.6) + 0.1 * sin(Double(i) * 0.43)
+    }
+    /// Short calls over a quiet morning.
+    private static func birds(_ i: Int) -> Double {
+        let call = [0, 1, 2, 11, 12, 13, 14, 25, 26, 33, 34, 35, 47, 48, 49, 50].contains(i)
+        return call ? 0.62 + 0.26 * sin(Double(i) * 2.1) : 0.11 + 0.03 * sin(Double(i) * 1.7)
+    }
+    /// Three waves that swell, break and draw back.
+    private static func waves(_ i: Int) -> Double {
+        let phase = (Double(i) / 18.7).truncatingRemainder(dividingBy: 1)
+        return 0.16 + 0.7 * pow(sin(.pi * pow(phase, 0.7)), 2) + 0.05 * sin(Double(i) * 2.7)
+    }
+    /// Gusts, no two alike.
+    private static func wind(_ i: Int) -> Double {
+        0.2 + 0.38 * pow(sin(Double(i) * 0.11 + 0.3), 2) + 0.26 * pow(sin(Double(i) * 0.29), 2)
+            + 0.05 * sin(Double(i) * 2.9)
+    }
+
     /// - Parameter now: the moment the library is seeded at; tests pass a fixed one.
     static func seed(into context: ModelContext, now: Date = .now) {
         // Localized so screenshots read natively in every store locale.
@@ -84,22 +118,23 @@ enum DemoData {
         // "1:33 AM" — a library recorded at night, in a store page, because of when a
         // script happened to run. `at` is the time each sample was "recorded" on its day.
         let samples: [(mood: Mood, note: String?, place: String?, duration: Double,
-                       daysAgo: Int, yearsAgo: Int, at: (hour: Int, minute: Int), sounds: [String])] = [
-            (.calm, String(localized: "Rain on the window this morning"), String(localized: "Home"),
-             12, 0, 0, (7, 48), ["rain", "raindrop"]),
+                       daysAgo: Int, yearsAgo: Int, at: (hour: Int, minute: Int), sounds: [String],
+                       shape: (Int) -> Double)] = [
+            (.calm, String(localized: "Rain on the glass this morning"), String(localized: "Home"),
+             12, 0, 0, (7, 48), ["rain", "raindrop"], rain),
             (.joyful, String(localized: "Kids laughing at the park"), String(localized: "Ueno Park"),
-             8, 1, 0, (16, 5), ["laughter", "chatter"]),
+             8, 1, 0, (16, 5), ["laughter", "chatter"], laughter),
             (.nostalgic, String(localized: "The old train crossing bell"), nil,
-             17, 3, 0, (18, 32), ["train"]),
+             17, 3, 0, (18, 32), ["train"], bell),
             (.tender, String(localized: "Her humming in the kitchen"), String(localized: "Home"),
-             22, 6, 0, (12, 10), ["water_tap_faucet"]),
+             22, 6, 0, (12, 10), ["water_tap_faucet"], humming),
             // No note: the one card that shows what Soundpost heard.
-            (.calm, nil, String(localized: "Home"), 9, 8, 0, (8, 55), ["bird_chirp_tweet", "wind_rustling_leaves"]),
+            (.calm, nil, String(localized: "Home"), 9, 8, 0, (8, 55), ["bird_chirp_tweet", "wind_rustling_leaves"], birds),
             // **On this day, last year** (M19 §4D). No note, so the almanac card
             // shows what Soundpost heard — which is the whole point of a strip
             // called "what this day sounded like".
             (.nostalgic, nil, String(localized: "Kamakura"), 15, 0, 1, (10, 20),
-             ["sea_waves", "wind"]),
+             ["sea_waves", "wind"], waves),
             // Three more, added for the store screenshots and honest about why: a
             // search that matches only two capsules leaves the storage footer inside
             // the viewport, and that footer reads "Capsules live only on this device"
@@ -114,11 +149,11 @@ enum DemoData {
             // They also carry `wind` so a search for it returns four capsules rather
             // than one, which is what makes the search screen worth photographing.
             (.calm, nil, String(localized: "Kamakura"), 11, 2, 0, (15, 40),
-             ["wind", "sea_waves"]),
+             ["wind", "sea_waves"], waves),
             (.melancholy, String(localized: "The wind through the pines"), String(localized: "Ueno Park"),
-             19, 4, 0, (13, 15), ["wind_rustling_leaves", "bird_chirp_tweet"]),
+             19, 4, 0, (13, 15), ["wind_rustling_leaves", "bird_chirp_tweet"], wind),
             (.calm, nil, String(localized: "Home"), 7, 5, 0, (11, 5),
-             ["wind", "rain"]),
+             ["wind", "rain"], wind),
         ]
         let calendar = Calendar.current
         /// `hour:minute` on `day` — but never after `now`, minus `margin`: seeded before
@@ -134,12 +169,7 @@ enum DemoData {
             let capsule = Capsule(createdAt: at(sample.at.hour, sample.at.minute, on: day, margin: 120))
             capsule.audioFileName = "sample\(index).m4a"
             capsule.durationSeconds = sample.duration
-            capsule.waveformSamples = (0..<56).map { i in
-                // A pleasant pseudo-waveform (no RNG needed) so screenshots are stable.
-                let base = abs(sin(Double(i) * 0.5 + Double(index)))
-                let envelope = 0.4 + 0.6 * sin(Double(i) / 56.0 * .pi)
-                return Float(0.2 + 0.8 * base * envelope)
-            }
+            capsule.waveformSamples = (0..<56).map { Float(sample.shape($0)) }
             capsule.mood = sample.mood
             capsule.note = sample.note
             // Descending confidences, so the order on screen is the order here.

@@ -241,9 +241,9 @@ class ScreenshotFileTests(unittest.TestCase):
     """M23 §4B.4: upload exactly what screenshots.sh produces, by name."""
 
     def test_the_captured_names_pass_in_store_order(self):
-        names = ['04-capture.png', '01-gallery.png', '03-search.png', '02-detail.png', '.DS_Store']
+        names = ['05-capture.png', '04-search.png', '01-gallery.png', '03-sealed.png', '02-detail.png', '.DS_Store']
         self.assertEqual(asc_policy.screenshot_files(names),
-                         ['01-gallery.png', '02-detail.png', '03-search.png', '04-capture.png'])
+                         ['01-gallery.png', '02-detail.png', '03-sealed.png', '04-search.png', '05-capture.png'])
 
     def test_an_icloud_copy_is_refused_by_name(self):
         # `01-gallery 2.png` sorts before `01-gallery.png`: the old loop uploaded it first.
@@ -254,8 +254,35 @@ class ScreenshotFileTests(unittest.TestCase):
 
     def test_a_missing_screen_is_refused(self):
         with self.assertRaises(Refusal) as caught:
-            asc_policy.screenshot_files(['01-gallery.png', '02-detail.png', '03-search.png'])
-        self.assertIn('missing: 04-capture.png', str(caught.exception))
+            asc_policy.screenshot_files(asc_policy.screenshot_file_names()[:-1])
+        self.assertIn('missing: 05-capture.png', str(caught.exception))
+
+    def test_every_screen_can_be_reached_and_has_a_caption_in_every_language(self):
+        root = os.path.dirname(HERE)
+        with open(os.path.join(root, 'Soundpost', 'ContentView.swift'), encoding='utf-8') as f:
+            view = f.read()
+        for screen in asc_policy.SCREENSHOT_SCREENS:
+            self.assertIn(f'case "{screen}":', view)
+        for locale in asc_policy.REQUIRED_WHATS_NEW_LOCALES:
+            with open(os.path.join(root, 'metadata', locale, 'screenshot_captions.txt'), encoding='utf-8') as f:
+                self.assertEqual(tuple(asc_policy.screenshot_captions(f.read())), asc_policy.SCREENSHOT_SCREENS)
+
+    def test_captions_that_do_not_match_the_screens_are_refused(self):
+        good = ''.join(f'{s}: x\n' for s in asc_policy.SCREENSHOT_SCREENS)
+        for bad in (good.replace('sealed: x\n', ''), good + 'widget: x\n', good.replace('search: x', 'search:'),
+                    good + 'gallery: again\n'):
+            with self.subTest(bad), self.assertRaises(Refusal):
+                asc_policy.screenshot_captions(bad)
+
+    def test_a_bare_capture_never_lands_in_the_folder_that_is_uploaded(self):
+        raw, store = asc_policy.screenshot_raw_dir(), asc_policy.screenshot_dir()
+        self.assertNotEqual(os.path.commonpath([raw, store]), store)
+        self.assertNotEqual(os.path.commonpath([raw, store]), raw)
+        with open(os.path.join(HERE, 'screenshots.sh'), encoding='utf-8') as f:
+            code = f.read().split('set -euo pipefail', 1)[1]
+        self.assertIn("RAW=\"$(policy 'p.screenshot_raw_dir()')\"", code)
+        self.assertNotIn('p.screenshot_dir()', code)
+        self.assertIn('compose_screenshots.py', code)
 
     def test_screenshots_sh_captures_the_same_screens(self):
         # One list: screenshots.sh reads it from asc_policy rather than keeping its own.
@@ -284,7 +311,7 @@ class ScreenshotFileTests(unittest.TestCase):
 
 
 class ScreenshotScriptTests(unittest.TestCase):
-    """M23 §4G: screenshots.sh captures on the shared, listed 6.9-inch device — never a device
+    """M23 §4G: screenshots.sh captures on a shared, listed device — never a device
     of its own — under that device's lock, with a fixed status bar, and writes nothing in build/."""
 
     @classmethod
@@ -295,17 +322,27 @@ class ScreenshotScriptTests(unittest.TestCase):
         cls.code = text.split('set -euo pipefail', 1)[1]
 
     def test_the_listed_device_by_exact_name_and_runtime_and_never_a_new_one(self):
-        self.assertIn('SHOTS_DEVICE="iPhone 17 Pro Max"', self.code)
+        self.assertIn('SHOTS_DEVICE="iPhone 17 Pro"\n', self.code)
         self.assertIn('SHOTS_RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-27-0"', self.code)
         self.assertIn('len(found) == 1', self.code, 'two devices of that name must not be guessed between')
         self.assertNotIn('simctl create', self.code)
         self.assertNotIn('Soundpost-Shots', self.code)
 
     def test_the_device_lock_is_taken_and_released(self):
-        self.assertIn('LOCK_DIR="/tmp/lock-iphone-17-pro-max"', self.code)
+        self.assertIn('LOCK_DIR="/tmp/lock-iphone-17-pro"\n', self.code)
         self.assertIn('mkdir "$LOCK_DIR" 2>/dev/null ||', self.code)
         self.assertIn('rmdir "$LOCK_DIR"', self.code)
         self.assertIn('trap cleanup EXIT', self.code)
+
+    def test_a_capture_is_measured_against_that_devices_screen(self):
+        # Not against the store's size: the finished picture has that one (M28 S3).
+        self.assertEqual(asc_policy.SCREENSHOT_CAPTURE_SIZE, (1206, 2622))
+        self.assertIn('p.SCREENSHOT_CAPTURE_SIZE', self.code)
+        self.assertNotIn('p.SCREENSHOT_SIZE', self.code)
+
+    def test_the_frame_that_is_kept_is_the_one_that_was_checked(self):
+        loop = self.code.split('for attempt in', 1)[1].split('if [ "$drawn" -lt 2 ]; then', 1)[0]
+        self.assertGreater(loop.rindex('screenshot_check.py'), loop.rindex('io "$UDID" screenshot'))
 
     def test_only_a_device_this_run_booted_is_shut_down(self):
         self.assertIn('[ "$was_booted" = 1 ] || xcrun simctl shutdown "$UDID"', self.code)
@@ -330,7 +367,12 @@ class StalePlacementTests(unittest.TestCase):
                 + [{'id': f'o{i}', 'group': self.OLD} for i in range(old)])
 
     def test_the_old_group_goes_once_the_new_one_is_complete(self):
-        self.assertEqual(asc_policy.stale_placements(self.rows(4, 4)), ['o0', 'o1', 'o2', 'o3'])
+        self.assertEqual(asc_policy.stale_placements(self.rows(5, 4)), ['o0', 'o1', 'o2', 'o3'])
+
+    def test_replacing_takes_only_the_group_that_is_uploaded(self):
+        """M28 S3: 1.16.0 inherits the four old pictures in the very group the new ones go to."""
+        self.assertEqual(asc_policy.replaced_placements(self.rows(4, 1)), ['n0', 'n1', 'n2', 'n3'])
+        self.assertEqual(asc_policy.replaced_placements(self.rows(0, 1)), [])
 
     def test_nothing_goes_while_the_new_group_is_incomplete(self):
         # Removing the old set first could leave a locale with no screenshots at all.
@@ -340,7 +382,7 @@ class StalePlacementTests(unittest.TestCase):
 
     def test_an_upload_filed_under_another_group_removes_nothing(self):
         with self.assertRaises(Refusal):
-            asc_policy.stale_placements([{'id': 'x', 'group': 'SOMETHING_ELSE'}] * 4)
+            asc_policy.stale_placements([{'id': 'x', 'group': 'SOMETHING_ELSE'}] * 5)
 
 
 def app_info(iid, state):
@@ -633,18 +675,20 @@ class AscUsesThePolicyTests(unittest.TestCase):
         and only into an empty set."""
         shots = _function(self.tree, 'cmd_screenshots')
         self.assertNotIn('DELETE', _string_constants(shots))
-        calls = _calls(shots)
-        for guard in ('asc_policy.screenshot_files', 'asc_policy.screenshot_target_set_plan',
-                      'asc_policy.screenshot_dir'):
-            self.assertIn(guard, calls)
-        self.assertNotIn('screenshots', _string_constants(shots) & {'screenshots'},
-                         "cmd_screenshots builds its own folder path again")
+        plan = _function(self.tree, 'screenshot_plan')
+        self.assertNotIn('DELETE', _string_constants(plan))
+        self.assertIn('asc_policy.screenshot_target_set_plan', _calls(shots))
+        self.assertIn('screenshot_plan', _calls(shots))
+        self.assertIn('asc_policy.screenshot_dir', _calls(plan))
+        for fn in (shots, plan):
+            self.assertNotIn('screenshots', _string_constants(fn) & {'screenshots'},
+                             f"{fn.name} builds its own folder path again")
         # The upload loop iterates exactly what the policy accepted.
-        accepted = [a for a in ast.walk(shots) if isinstance(a, ast.Call)
+        accepted = [a for a in ast.walk(plan) if isinstance(a, ast.Call)
                     and isinstance(a.func, ast.Attribute) and a.func.attr == 'screenshot_files']
         self.assertEqual(len(accepted), 1)
         self.assertFalse(any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                             and n.func.id == 'sorted' and 'png' in ast.dump(n) for n in ast.walk(shots)),
+                             and n.func.id == 'sorted' and 'png' in ast.dump(n) for fn in (shots, plan) for n in ast.walk(fn)),
                          'cmd_screenshots lists .png files itself instead of asking screenshot_files')
 
     def test_nothing_in_asc_py_deletes_a_screenshot_or_an_image(self):
@@ -794,6 +838,14 @@ class AscUsesThePolicyTests(unittest.TestCase):
         self.assertLess(lines[-1], writes[0].lineno)
         self.assertTrue([n for n in ast.walk(fn) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'get'
                          and n.lineno > writes[0].lineno], 'cmd_listing does not read the values back')
+
+    def test_nothing_is_replaced_before_every_new_picture_is_there(self):
+        fn = _function(self.tree, 'cmd_screenshots_prune')
+        checks = [n.lineno for n in ast.walk(fn) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'screenshot_plan']
+        deletes = [n.lineno for n in self._writes(fn)]
+        self.assertTrue(checks and deletes)
+        self.assertLess(max(checks), min(deletes))
+        self.assertIn('/v1/appAssetLibraryPlacements/', ast.unparse(fn))
 
     def test_a_refusal_exits_non_zero(self):
         main = _function(self.tree, 'main')

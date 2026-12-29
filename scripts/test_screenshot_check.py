@@ -80,6 +80,15 @@ class ScreenshotCheckTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("empty frame", result.stderr)
 
+    def test_a_frame_with_the_dynamic_island_drawn_in_is_refused(self):
+        """M28 S3: the simulator paints the island into the odd frame, on any screen, so three
+        of fifteen store pictures had a black pill and the rest had none."""
+        def with_island(x, y):
+            return 0 if 112 <= x < 208 and 10 <= y < 38 else between_the_old_rows(x, y)
+        result = self.check(self.png("island.png", with_island))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Dynamic Island", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

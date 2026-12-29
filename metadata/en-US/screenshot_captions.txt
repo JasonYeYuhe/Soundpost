@@ -1,0 +1,5 @@
+gallery: Keep how a moment sounded
+detail: It names what it hears, on your iPhone
+sealed: Seal one for a day in the future
+search: Find it again by its sound
+capture: Up to a minute, one tap

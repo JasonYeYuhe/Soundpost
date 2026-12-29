@@ -12,15 +12,19 @@
 # by this script and by `asc.py screenshots` alike (M23 §4B.7): the display type and its
 # pixel size (APP_IPHONE_67, 1320x2868 since M23; the 6.5-inch set from 2026-09-16 is
 # stale), the screens in store order, and the folder. A wrong size is a rejected
-# submission, not a cosmetic problem, so every shot is measured against that constant.
+# submission, not a cosmetic problem: every capture is measured against the device's own
+# size, and `compose_screenshots.py` draws every finished picture at the store's.
 #
-# WHERE. `~/Library/Caches/Soundpost-build/screenshots-69/<locale>/` — outside iCloud, and
-# never `build/screenshots/`, which holds the set the store shows today: this script
-# empties a locale folder before capturing into it, and deletions in build/ are Jason's.
+# WHERE. The bare captures go to `asc_policy.screenshot_raw_dir()`, and at the end
+# `compose_screenshots.py` puts a line above each and writes the finished pictures to
+# `asc_policy.screenshot_dir()`, the only folder `asc.py screenshots` uploads from (M28 S3).
+# Both are in ~/Library/Caches/Soundpost-build — outside iCloud, and never build/, whose files
+# are Jason's: a locale folder is emptied before it is written.
 #
-# THE DEVICE. The shared 6.9-inch `iPhone 17 Pro Max` from the global simulator table, by
+# THE DEVICE. The shared `iPhone 17 Pro` from the global simulator table (Jason, 2026-12-29:
+# it is always booted, and a capture is made smaller anyway to fit under its caption), by
 # UDID — exactly one available device of that name on the iOS 27.0 runtime — under
-# `/tmp/lock-iphone-17-pro-max`. Never created here (it used to create `Soundpost-Shots`, an
+# `/tmp/lock-iphone-17-pro`. Never created here (it used to create `Soundpost-Shots`, an
 # iPhone 11 Pro Max): booting a never-booted device costs gigabytes. Shut down at exit only
 # if this run booted it. Status bar: 9:41, full battery and bars, cleared at exit (M23 §4G).
 #
@@ -35,9 +39,9 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SHOTS_DEVICE="iPhone 17 Pro Max"
+SHOTS_DEVICE="iPhone 17 Pro"
 SHOTS_RUNTIME="com.apple.CoreSimulator.SimRuntime.iOS-27-0"
-LOCK_DIR="/tmp/lock-iphone-17-pro-max"
+LOCK_DIR="/tmp/lock-iphone-17-pro"
 BUNDLE_ID="com.soundpost.Soundpost"
 # The build log, outside iCloud and outside build/ (whose files are Jason's).
 BUILD_LOG="$HOME/Library/Caches/Soundpost-build/shots-build.log"
@@ -46,13 +50,12 @@ ok()   { printf '\033[32m✓ %s\033[0m\n' "$1"; }
 
 # One constant, in asc_policy (M23 §4B.4, §4B.7). Read, never repeated here.
 policy() { python3 -c "import sys; sys.path.insert(0, '$PROJECT_DIR/scripts'); import asc_policy as p; print($1)"; }
-OUT="$(policy 'p.screenshot_dir()')"
-DISPLAY_TYPE="$(policy 'p.SCREENSHOT_DISPLAY_TYPE')"
-WANT_DIMS="$(policy '" ".join(str(n) for n in p.SCREENSHOT_SIZE) + " "')"
+RAW="$(policy 'p.screenshot_raw_dir()')"
+WANT_DIMS="$(policy '" ".join(str(n) for n in p.SCREENSHOT_CAPTURE_SIZE) + " "')"
 read -r -a SCREENS <<< "$(policy '" ".join(p.SCREENSHOT_SCREENS)')"
-[ -n "$OUT" ] && [ -n "$DISPLAY_TYPE" ] && [ "${#SCREENS[@]}" -gt 0 ] || { red "could not read the screenshot policy"; exit 1; }
-case "$OUT" in "$HOME/Documents"/*|"$PROJECT_DIR"/*) red "refusing to write screenshots into iCloud ($OUT)"; exit 1 ;; esac
-mkdir -p "$OUT" && touch "$OUT/.no-sweep"
+[ -n "$RAW" ] && [ -n "$WANT_DIMS" ] && [ "${#SCREENS[@]}" -gt 0 ] || { red "could not read the screenshot policy"; exit 1; }
+case "$RAW" in "$HOME/Documents"/*|"$PROJECT_DIR"/*) red "refusing to write screenshots into iCloud ($RAW)"; exit 1 ;; esac
+mkdir -p "$RAW" && touch "$RAW/.no-sweep"
 
 # **The screens (asc_policy.SCREENSHOT_SCREENS) leave out `settings`, and the reason is worth keeping.** That screen is the best
 # argument for the on-device listening the description now leads with — the Listening
@@ -169,15 +172,15 @@ for locale in "${LOCALES[@]}"; do
   lang="${locale%%-*}"
   # Emptied first, so nothing from an earlier run is mistaken for this one's — 1.9.0's
   # capture shot still showed a Pro upsell after Pro was hidden. (`asc.py screenshots`
-  # now also refuses any name it does not expect, M23 §4B.4.) $OUT is never in build/.
-  rm -rf "${OUT:?}/$locale"
-  mkdir -p "$OUT/$locale"
+  # now also refuses any name it does not expect, M23 §4B.4.) $RAW is never in build/.
+  rm -rf "${RAW:?}/$locale"
+  mkdir -p "$RAW/$locale"
   for screen in "${SCREENS[@]}"; do
     xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
     xcrun simctl launch "$UDID" "$BUNDLE_ID" \
       -seedSampleData -screenshotScreen "$screen" \
       -AppleLanguages "($lang)" -AppleLocale "$locale" >/dev/null
-    file="$OUT/$locale/$(printf '%02d' $(( $(echo "${SCREENS[@]}" | tr ' ' '\n' | grep -n "^$screen$" | cut -d: -f1) )))-$screen.png"
+    file="$RAW/$locale/$(printf '%02d' $(( $(echo "${SCREENS[@]}" | tr ' ' '\n' | grep -n "^$screen$" | cut -d: -f1) )))-$screen.png"
 
     # **Poll until the app has drawn, rather than sleeping and hoping.**
     #
@@ -191,26 +194,29 @@ for locale in "${LOCALES[@]}"; do
     # in it. Sheets animate in and the gallery lays out; a screenshot taken
     # mid-transition is the kind of thing nobody notices until it is on the store page,
     # and one extra settled second after content appears costs nothing.
+    #
+    # Two good frames in a row, and the second is the one that is kept: it used to be shot
+    # after the check, and three of them had the Dynamic Island in them (M28 S3).
     drawn=0
     for attempt in $(seq 1 20); do
       sleep 1
       xcrun simctl io "$UDID" screenshot "$file" >/dev/null 2>&1 || continue
       if python3 "$PROJECT_DIR/scripts/screenshot_check.py" "$file" 2>/dev/null; then
-        sleep 1
-        xcrun simctl io "$UDID" screenshot "$file" >/dev/null 2>&1
-        drawn=1
-        break
+        drawn=$(( drawn + 1 ))
+        [ "$drawn" -lt 2 ] || break
+      else
+        drawn=0
       fi
     done
-    if [ "$drawn" -ne 1 ]; then
-      red "$locale/$screen never drew anything — 20s of blank frames"
+    if [ "$drawn" -lt 2 ]; then
+      red "$locale/$screen never gave two good frames in a row in 20 tries"
       python3 "$PROJECT_DIR/scripts/screenshot_check.py" "$file" || true
       exit 1
     fi
 
     dims="$(sips -g pixelWidth -g pixelHeight "$file" | awk '/pixel/ {printf "%s", $2 " "}')"
     if [ "$dims" != "$WANT_DIMS" ]; then
-      red "$file is ${dims}— App Store Connect wants ${WANT_DIMS}for $DISPLAY_TYPE (scripts/asc_policy.py)"
+      red "$file is ${dims}— a capture from $SHOTS_DEVICE is ${WANT_DIMS}(scripts/asc_policy.py)"
       exit 1
     fi
   done
@@ -222,23 +228,17 @@ xcrun simctl terminate "$UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 # collapsed locale array — reported success, because nothing counted the output
 # against what was asked for.
 #
-# Only the locales asked for. Counting all of $OUT made a correct single-locale run
+# Only the locales asked for. Counting all of the folder made a correct single-locale run
 # (`screenshots.sh ja`) fail every time on the other locales' files — and a red that is
 # always red is one people learn to ignore.
 want=$(( ${#LOCALES[@]} * ${#SCREENS[@]} ))
 got=0
 for locale in "${LOCALES[@]}"; do
-  got=$(( got + $(find "$OUT/$locale" -name '*.png' | wc -l | tr -d ' ') ))
+  got=$(( got + $(find "$RAW/$locale" -name '*.png' | wc -l | tr -d ' ') ))
 done
 if [ "$got" -ne "$want" ]; then
   red "$got screenshots, expected $want (${#LOCALES[@]} locales x ${#SCREENS[@]} screens)"
   exit 1
 fi
-others=$(find "$OUT" -mindepth 1 -maxdepth 1 -type d | while read -r d; do
-  keep=0; for locale in "${LOCALES[@]}"; do [ "$(basename "$d")" = "$locale" ] && keep=1; done
-  [ "$keep" = 0 ] && basename "$d"
-done | tr '\n' ' ')
-if [ -n "$others" ]; then
-  printf '  note: %s in %s were not captured by this run, and `asc.py screenshots` uploads them too.\n' "$others" "$OUT"
-fi
-ok "$got screenshots in $OUT — upload them with \`asc.py screenshots\`."
+python3 "$PROJECT_DIR/scripts/compose_screenshots.py" "${LOCALES[@]}"
+ok "$got screenshots with their captions — look at them, then \`asc.py screenshots\` uploads every language in the folder."

@@ -126,6 +126,9 @@ struct ContentView: View {
                 if let subject = capsules.first(where: {
                     ($0.note ?? "").isEmpty && $0.isContentVisible()
                 }) { path = [subject] }
+            case "sealed":
+                // The demo library's own sealed capsule, as a tap on its card opens it.
+                if let subject = capsules.first(where: { !$0.isContentVisible() }) { path = [subject] }
             case "search":
                 // `wind`, not `rain`. Searching "rain" over the demo library returns
                 // "The old train crossing bell" — the note search is a plain substring

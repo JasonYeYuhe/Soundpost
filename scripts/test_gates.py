@@ -469,6 +469,11 @@ class VersionTests(unittest.TestCase):
                 self.assertNotEqual(r.returncode, 0)
                 self.assertIn("en-US/keywords.txt has a space beside a comma", r.stderr)
 
+    def test_a_blocked_word_in_a_screenshot_caption_fails(self):
+        r = self._with("en-US", "screenshot_captions", "gallery: Upgrade to keep more")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("en-US/screenshot_captions.txt:1 says", r.stderr)
+
     def test_the_launchers_line_does_not_stand_in_for_the_coming_up_widget(self):
         """M27: both widgets' lines say "widget", so the second needs its own name in the check."""
         for locale, name in (("en-US", "Coming up"), ("ja", "もうすぐ"), ("zh-Hans", "即将到来")):

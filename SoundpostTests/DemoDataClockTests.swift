@@ -46,4 +46,39 @@ struct DemoDataClockTests {
         let newest = try #require(capsules.max { $0.createdAt < $1.createdAt })
         #expect(newest.sealUntil != nil, "the sealed capsule no longer sorts to the top")
     }
+
+    /// Every demo card had the same rolling hills, whatever it said it was. On a store page
+    /// the waveform has to look like its sound, and the same on every run (M28 S3).
+    @Test func eachSampleHasTheShapeOfItsSound() throws {
+        let now = try today(12, 0)
+        let capsules = try seeded(at: now)
+        func bars(_ sound: String) throws -> [Float] {
+            try #require(capsules.first { ($0.soundprintRaw ?? "").contains(sound) }).waveformSamples
+        }
+        func spread(_ bars: [Float]) throws -> Float { try #require(bars.max()) - (try #require(bars.min())) }
+
+        // Rain is steady; laughter comes in bursts with near-silence between them.
+        #expect(try spread(try bars("raindrop")) < 0.4)
+        #expect(try spread(try bars("laughter")) > 0.7)
+        // A crossing bell strikes evenly.
+        let bell = try bars("train")
+        let strikes = bell.indices.filter { bell[$0] > 0.85 }
+        #expect(strikes.count > 5)
+        #expect(Set(zip(strikes, strikes.dropFirst()).map { $1 - $0 }).count == 1)
+        // Humming has no edges: neighbouring bars are close.
+        let humming = try bars("water_tap_faucet")
+        #expect(zip(humming, humming.dropFirst()).allSatisfy { abs($0 - $1) < 0.15 })
+
+        #expect(capsules.allSatisfy { $0.waveformSamples.count == 56 && $0.waveformSamples.allSatisfy { (0...1).contains($0) } })
+        let again = try seeded(at: now)
+        #expect(Set(capsules.map(\.waveformSamples)) == Set(again.map(\.waveformSamples)))
+    }
+
+    /// The search screenshot looks for "wind", by its sound. A note about a window matched it
+    /// too, and came first: on a store page that reads as a broken search (M28 S3).
+    @Test func theSearchScreenshotFindsWindOnlyByItsSound() throws {
+        let notes = try seeded(at: try today(12, 0)).filter { !($0.soundprintRaw ?? "").contains("wind") }.compactMap(\.note)
+        #expect(!notes.isEmpty)
+        #expect(notes.allSatisfy { !$0.localizedCaseInsensitiveContains(String(localized: "wind")) })
+    }
 }

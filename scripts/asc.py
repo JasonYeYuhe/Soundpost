@@ -14,6 +14,7 @@ Usage (run with the venv that has pyjwt+requests):
   $ASC_PYTHON scripts/asc.py check-build-number <n>  # read-only: is <n> new?
   $ASC_PYTHON scripts/asc.py check-submittable    # read-only: every reason submit would fail
   $ASC_PYTHON scripts/asc.py screenshots-prune [--apply]  # stale screenshot placements off the new version
+  $ASC_PYTHON scripts/asc.py screenshots-prune --replace [--apply]  # before `screenshots`: the inherited ones off it
   $ASC_PYTHON scripts/asc.py analytics-request    # ONE POST, on Jason's word only (M23 D5)
   $ASC_PYTHON scripts/asc.py analytics            # read-only: weekly store reports, to ~/Library/Caches
   $ASC_PYTHON scripts/asc.py promo                # promotional_text.txt -> the LIVE version and the one in flight
@@ -516,6 +517,25 @@ def await_asset(screenshot_id, name):
     sys.exit(f'  ! {name} never finished processing')
 
 
+def screenshot_plan(localizations, version):
+    """{locale: (folder, files)} from the finished pictures, every locale checked before
+    anything is sent or removed, so a bad folder stops the run whole."""
+    root = asc_policy.screenshot_dir()
+    if not os.path.isdir(root):
+        sys.exit(f'No screenshots at {root} — run `scripts/screenshots.sh` first.')
+    plan = {}
+    for locale in sorted(os.listdir(root)):
+        folder = os.path.join(root, locale)
+        if not os.path.isdir(folder):
+            continue
+        if locale not in localizations:
+            sys.exit(f'  ! {locale} has screenshots but no localization on v{version}')
+        plan[locale] = (folder, asc_policy.screenshot_files(os.listdir(folder)))
+    if not plan:
+        sys.exit(f'No locale folders under {root}.')
+    return plan
+
+
 def cmd_screenshots():
     """Upload each locale's screenshots (from `scripts/screenshots.sh`) as a new
     `SCREENSHOT_DISPLAY_TYPE` set on the editable version.
@@ -540,28 +560,13 @@ def cmd_screenshots():
             f'  part way through, leaving some locales uploaded and some not.'
         )
 
-    root = asc_policy.screenshot_dir()
-    if not os.path.isdir(root):
-        sys.exit(f'No screenshots at {root} — run `scripts/screenshots.sh` first.')
-
-    print(f"Uploading {SCREENSHOT_DISPLAY_TYPE} screenshots to v{version} ({state}) from {root}")
+    print(f"Uploading {SCREENSHOT_DISPLAY_TYPE} screenshots to v{version} ({state}) "
+          f"from {asc_policy.screenshot_dir()}")
     localizations = {loc['attributes']['locale']: loc['id']
                      for loc in get(f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations")
                      .get('data', [])}
 
-    # Every locale is checked before anything is sent, so a bad folder stops the run whole.
-    plan = {}
-    for locale in sorted(os.listdir(root)):
-        folder = os.path.join(root, locale)
-        if not os.path.isdir(folder):
-            continue
-        if locale not in localizations:
-            sys.exit(f'  ! {locale} has screenshots but no localization on v{version}')
-        plan[locale] = (folder, asc_policy.screenshot_files(os.listdir(folder)))
-    if not plan:
-        sys.exit(f'No locale folders under {root}.')
-
-    for locale, (folder, files) in plan.items():
+    for locale, (folder, files) in screenshot_plan(localizations, version).items():
         sets = get(f"/v1/appStoreVersionLocalizations/{localizations[locale]}/appScreenshotSets") \
             .get('data', [])
         match = [s for s in sets
@@ -630,11 +635,14 @@ def editable_placements(v):
     return out
 
 
-def cmd_screenshots_prune(apply=False):
+def cmd_screenshots_prune(apply=False, replace=False):
     """Remove the editable version's screenshot placements of every group except the one
     `screenshots` uploads — a placement delete, documented to leave the image in the
     library (the live version keeps its own placements). Dry run unless `--apply`; refuses
     a locale whose uploaded group does not yet hold exactly this release's screens.
+
+    `--replace` (M28 S3) is for before an upload instead: it removes what the version
+    inherited in that group itself, for the languages whose new pictures are all on disk.
     """
     v = editable_version()
     if not v:
@@ -642,10 +650,14 @@ def cmd_screenshots_prune(apply=False):
     state = v['attributes']['appStoreState']
     if state not in SCREENSHOT_EDITABLE_STATES:
         sys.exit(f"Refusing: v{v['attributes']['versionString']} is {state}; its screenshots cannot change.")
-    plan = {locale: asc_policy.stale_placements(rows)
-            for locale, rows in editable_placements(v).items()}
+    placements = editable_placements(v)
+    if replace:
+        ready = screenshot_plan(placements, v['attributes']['versionString'])
+        plan = {locale: asc_policy.replaced_placements(placements[locale]) for locale in ready}
+    else:
+        plan = {locale: asc_policy.stale_placements(rows) for locale, rows in placements.items()}
     for locale, ids in sorted(plan.items()):
-        print(f"  {locale}: {len(ids)} stale placement(s) to remove")
+        print(f"  {locale}: {len(ids)} placement(s) to remove")
     if not apply:
         print('Dry run — nothing removed. Rerun with --apply.')
         return plan
@@ -917,7 +929,7 @@ def dispatch(args, force_cancel):
     elif cmd == 'check-submittable':
         cmd_check_submittable()
     elif cmd == 'screenshots-prune':
-        cmd_screenshots_prune(apply='--apply' in args)
+        cmd_screenshots_prune(apply='--apply' in args, replace='--replace' in args)
     elif cmd == 'analytics-request':
         cmd_analytics_request()
     elif cmd == 'analytics':

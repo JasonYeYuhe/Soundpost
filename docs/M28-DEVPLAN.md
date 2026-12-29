@@ -330,3 +330,29 @@ New in App Store Connect are byte for byte those of `v1.15.0-b29`.
   against the repo's own, which were never sent. Against the new names, twelve of them fail.
 - **If 1.15.0 is rejected, use a checkout of `v1.15.0-b29`, never master:** master's texts are 1.16.0's from this commit
   on, and `asc.py description` or `keywords` from here would write them onto 1.15.0.
+
+**S3 and S4 approved by Jason, 2026-12-29:** every text in §5 in all three languages, the site's text, and captures from
+the iPhone 17 Pro that is always booted instead of the iPhone 17 Pro Max (this replaces D3), and the two fonts below. The
+finished pictures still go to him before the upload.
+
+**S3, built 2026-12-29.**
+
+- Five screens with a line above each. `screenshots.sh` writes bare captures to `…/Soundpost-build/screenshots-store-raw`
+  and then runs `compose_screenshots.py`, which writes the finished ones to `screenshots-store`, the only folder
+  `asc.py screenshots` reads. A new name, so the older set in `screenshots-69` is left alone.
+- A capture is 1206×2622 and is made smaller to fit under its line, so the device does not need the store's own size. The
+  finished picture is 1320×2868.
+- The lines are in `metadata/<locale>/screenshot_captions.txt`; the off-sale word check reads them.
+- `asc.py screenshots-prune --replace` (dry run unless `--apply`) takes the inherited pictures off the new version,
+  only for the languages whose five new pictures are all on disk. Not run against App Store Connect yet.
+- The demo library's waveforms have the shape of their sounds. Its rain note says "glass" instead of "window" in English:
+  the search picture looks for "wind", and the first result was "Rain on the **wind**ow".
+- The sealed screen reads about 200 in `screenshot_check.py`, well over its limit of 25, which stays.
+- The first set was thrown away: the simulator paints the Dynamic Island into the odd frame (4 of 32, any screen), and
+  all three recording pictures had it. `screenshot_check.py` refuses such a frame, and the script keeps the second of two
+  good frames in a row; it used to keep one shot after the check.
+- The fonts are in `~/Library/Caches/Soundpost-build/fonts/`: `NotoSansJP[wght].ttf` and `NotoSansSC[wght].ttf` (OFL),
+  from github.com/google/fonts at `d50d12f`, checked against GitHub's own hashes.
+
+**S4, live 2026-12-29** (`9ed2079` in soundpost-site). `privacy.html` has a section on sharing and a Photos line, and is
+effective from that day; `index.html` has both corrections, the App Store banner tag, and `og:` tags with `og.png`.

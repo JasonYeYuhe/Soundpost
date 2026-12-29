@@ -1,0 +1,5 @@
+gallery: 留住那一刻的声音
+detail: 在 iPhone 上听出是什么声音
+sealed: 封存到未来的某一天
+search: 凭声音找回那一刻
+capture: 轻点一下，最长一分钟

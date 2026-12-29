@@ -1,0 +1,5 @@
+gallery: あの瞬間の音を、残す
+detail: 何の音かを、iPhoneの中で聞き分ける
+sealed: 未来の日付まで、封印する
+search: 音から、思い出を探す
+capture: ワンタップで、最大1分
