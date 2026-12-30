@@ -369,3 +369,10 @@ video saved to Photos and played, and leaving the app while a video renders.
 **D6 closed, 2026-12-30: Jason skips the phone test.** His call, as §6 step 4 allows. So 1.16.0 is submitted with the
 video export seen on simulators only, never on a phone; after release, a failed or stuck export is the first thing to look
 for in Sentry and in reviews.
+
+**Read again because nobody tries it on a phone, 2026-12-30.** `VideoExporter.pump` never looks at `writer.status`, so the
+worry was a render that waits for ever after iOS takes the encoder away in the background. A small Mac program with the
+same loop, its writer failing on a full disk, says no: a failed writer reports itself ready and refuses the next frame, so
+the export throws, the app says so, and "Video export failed" reaches Sentry. Not seen on a phone. Not checked, and left
+alone: `reader.status` after the last sound sample, so a recording that stops being readable half way would give a video
+whose sound ends early.
