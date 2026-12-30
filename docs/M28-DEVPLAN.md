@@ -365,3 +365,7 @@ Uploaded 2026-12-29 23:44 from `41ba435`, both workflows green on it; tag `v1.16
 **D6, 2026-12-30.** On Jason's word the agent made the internal TestFlight group "Internal" (every build, automatically)
 with him as its only tester. Build 30 is `IN_BETA_TESTING`. The three things to try on the phone are his: a picture, a
 video saved to Photos and played, and leaving the app while a video renders.
+
+**D6 closed, 2026-12-30: Jason skips the phone test.** His call, as §6 step 4 allows. So 1.16.0 is submitted with the
+video export seen on simulators only, never on a phone; after release, a failed or stuck export is the first thing to look
+for in Sentry and in reviews.
